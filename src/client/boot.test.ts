@@ -707,6 +707,85 @@ describe("the phone specifically", () => {
   });
 });
 
+/**
+ * The cockpit on a handset.
+ *
+ * Not the laptop layout squeezed - a different one, built around what a host
+ * does standing up: read, rule, carry on. The structure is decided in JS rather
+ * than by a stylesheet because a closed `<details>` cannot be forced open by
+ * CSS, so it is worth asserting that the two shapes are actually different.
+ */
+describe("the host cockpit on a phone", () => {
+  /** Make `matchMedia` say the viewport is a handset. */
+  function pretendHandheld(): void {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width"),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+  }
+
+  it("leads with the stage and puts the reference columns away", async () => {
+    pretendHandheld();
+    await import("../host/main.js");
+    const socket = sockets[0]!;
+    socket.emit("open");
+    socket.deliver({
+      type: "welcome",
+      surface: "host",
+      playerId: null,
+      joinUrl: "http://test.local/buzz",
+      roomCode: "TEST",
+    });
+    socket.deliver({
+      type: "state",
+      view: viewFor("host", null, (s) => ({ ...s, phase: "board" })),
+    });
+
+    const app = document.getElementById("app")!;
+    // The scores are in the top bar, so "what is Ana on?" costs no taps.
+    expect(app.querySelector(".topbar__scores")).not.toBeNull();
+    expect(app.textContent).toContain("Marc");
+
+    // Two collapsed sections, and the stage ahead of both of them.
+    const drawers = app.querySelectorAll(".drawer");
+    expect(drawers.length).toBe(2);
+    for (const drawer of drawers) expect(drawer.hasAttribute("open")).toBe(false);
+
+    const children = [...app.children];
+    const stage = children.findIndex((node) =>
+      node.classList.contains("pane--stage"),
+    );
+    const firstDrawer = children.findIndex((node) =>
+      node.classList.contains("drawer"),
+    );
+    expect(stage).toBeGreaterThanOrEqual(0);
+    expect(stage).toBeLessThan(firstDrawer);
+  });
+
+  it("keeps the three-column layout on a laptop", async () => {
+    await import("../host/main.js");
+    const socket = sockets[0]!;
+    socket.emit("open");
+    socket.deliver({
+      type: "welcome",
+      surface: "host",
+      playerId: null,
+      joinUrl: "http://test.local/buzz",
+      roomCode: "TEST",
+    });
+    socket.deliver({
+      type: "state",
+      view: viewFor("host", null, (s) => ({ ...s, phase: "board" })),
+    });
+
+    const app = document.getElementById("app")!;
+    expect(app.querySelector(".drawer")).toBeNull();
+    expect(app.querySelector(".topbar")).toBeNull();
+    expect(app.querySelectorAll(".pane").length).toBe(3);
+  });
+});
+
 describe("the host board picker", () => {
   it("lays every cell out in one grid so the rows line up", async () => {
     await import("../host/main.js");

@@ -24,6 +24,8 @@ import "@fontsource/ibm-plex-mono/latin-ext-600.css";
 import "../styles/tokens.css";
 import "./host.css";
 
+import { h } from "../client/dom.js";
+import { money, playerTint } from "../client/format.js";
 import {
   mountSurface,
   viewSignature,
@@ -36,6 +38,7 @@ import { renderPlayers } from "./panes/players.js";
 import { renderRail } from "./panes/rail.js";
 import { renderStage } from "./panes/stage.js";
 import { installGamepad } from "./gamepad.js";
+import { isHandheld, onLayoutChange } from "./layout.js";
 import { lastInput, onInputChange } from "./input.js";
 import { installShortcuts } from "./shortcuts.js";
 import type { Cockpit } from "./ui.js";
@@ -106,14 +109,94 @@ function pickSelection(): boolean {
   return true;
 }
 
+/**
+ * The scores, small enough to live in the top bar on a phone.
+ *
+ * The players column is a collapsed section down there, and a host should not
+ * have to open a drawer to answer "what is Ana on?" - it is the question the
+ * room asks most. Scrolls sideways rather than wrapping, so six players do not
+ * push the clue off the screen.
+ */
+function renderScoreStrip(view: ClientView): HTMLElement {
+  return h(
+    "div",
+    { class: "topbar__scores" },
+    ...view.players.map((player) =>
+      h(
+        "div",
+        {
+          class: ["topbar__score", player.hasControl && "topbar__score--control"],
+          style: playerTint(player.colorIndex),
+        },
+        h("span", { class: "topbar__name", text: player.name }),
+        h("span", { class: "topbar__money", text: money(player.score) }),
+      ),
+    ),
+  );
+}
+
+/**
+ * The bar a phone gets instead of a left rail: where we are, and who is on what.
+ *
+ * Everything else the rail carries is reference material and moves into the
+ * collapsed sections at the foot of the page. This is the part that has to be
+ * true at a glance while the host is reading a clue out loud.
+ */
+function renderTopBar(view: ClientView): HTMLElement {
+  return h(
+    "div",
+    { class: "topbar" },
+    h(
+      "div",
+      { class: "topbar__line" },
+      h("span", {
+        class: "topbar__round",
+        text: view.board?.roundName ?? "Jeopardy!",
+      }),
+      h("span", { class: "topbar__code", text: view.roomCode }),
+    ),
+    renderScoreStrip(view),
+  );
+}
+
+/**
+ * A section the host can put away.
+ *
+ * `<details>` rather than a toggle of our own: it keeps its own open state
+ * across the rebuilds this surface does constantly, which a `let` up here would
+ * not, and it is a real disclosure widget to a screen reader for free.
+ */
+function collapsible(label: string, body: HTMLElement): HTMLElement {
+  return h(
+    "details",
+    { class: "drawer" },
+    h("summary", { class: "drawer__summary", text: label }),
+    body,
+  );
+}
+
 function render(view: ClientView, context: RenderContext): Node {
   const panes: Cockpit = { view, context, act, selection };
   const frame = document.createDocumentFragment();
-  frame.append(
-    renderRail(panes),
-    renderStage(panes, notice, (file) => void loadFile(file)),
-    renderPlayers(panes),
-  );
+  const stage = renderStage(panes, notice, (file) => void loadFile(file));
+
+  /*
+   * On a phone the cockpit is one column with the stage at the top, because
+   * the stage is the only part that is ever urgent. The two reference columns
+   * become sections at the foot of the page, closed until they are wanted -
+   * three columns stacked in full is a page nobody can find anything on.
+   */
+  if (isHandheld()) {
+    frame.append(
+      renderTopBar(view),
+      stage,
+      collapsible("Players & scoring", renderPlayers(panes)),
+      collapsible("Board, room & settings", renderRail(panes)),
+    );
+    return frame;
+  }
+
+  frame.append(renderRail(panes), stage, renderPlayers(panes));
   return frame;
 }
 
@@ -123,7 +206,15 @@ const cockpit = mountSurface({
   // The hints change with the device, so the device is part of what is on
   // screen - without it the cockpit would keep drawing the old bindings.
   signature: (view) =>
-    `${viewSignature(view)}|${notice}|${selection?.column}:${selection?.row}|${lastInput()}`,
+    [
+      viewSignature(view),
+      notice,
+      `${selection?.column}:${selection?.row}`,
+      lastInput(),
+      // The layout is structural, not a stylesheet, so crossing the breakpoint
+      // has to rebuild rather than restyle.
+      isHandheld(),
+    ].join("|"),
   render,
   onView: (next, previous) => {
     // A selection pointing at a square that has since been played, or at a
@@ -138,6 +229,7 @@ const cockpit = mountSurface({
 });
 
 onInputChange(() => cockpit.refresh());
+onLayoutChange(() => cockpit.refresh());
 installShortcuts(() => cockpit.view, act);
 installGamepad({
   view: () => cockpit.view,

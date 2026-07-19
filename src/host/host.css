@@ -16,6 +16,8 @@
 @import "./styles/picker.css";
 @import "./styles/controls.css";
 @import "./styles/players.css";
+/* Last, so the handheld layer wins over everything it re-decides. */
+@import "./styles/mobile.css";
 
 .host-body {
   background: var(--bg);
@@ -311,45 +313,6 @@ kbd {
 
 .clock--urgent .clock__fill {
   background: var(--danger);
-}
-
-/*
- * The fallback layout.
- *
- * Below three-column width the cockpit stacks and the page scrolls, so a host
- * holding a tablet can still run the game. Two things change beyond the stack:
- * the minimap goes (the picker below it says the same thing), and every control
- * grows to a thumb-sized target, because at this width it is being touched.
- */
-@media (max-width: 900px) {
-  .host-root {
-    height: auto;
-    min-height: 100dvh;
-    grid-template-columns: 1fr;
-    grid-template-rows: auto auto auto;
-    overflow-y: auto;
-  }
-
-  .pane {
-    overflow: visible;
-  }
-
-  .minimap {
-    display: none;
-  }
-
-  .btn,
-  .nudge {
-    min-height: var(--touch);
-  }
-
-  .nudge {
-    min-width: var(--touch);
-  }
-
-  .actions {
-    margin-top: 1rem;
-  }
 }
 
 /*

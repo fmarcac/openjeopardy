@@ -1,0 +1,294 @@
+/**
+ * The cockpit in one hand.
+ *
+ * The laptop layout is three columns visible at once, which is the whole point
+ * of it and needs width it will never have on a phone. So this is not that
+ * layout squeezed - it is a different one, built around what a host actually
+ * does while standing up holding a handset:
+ *
+ *   1. read the clue aloud,
+ *   2. rule on what they hear,
+ *   3. carry on.
+ *
+ * Everything follows from that. The stage is the page. The ruling buttons live
+ * in the thumb's reach at the bottom of the screen and never scroll away. The
+ * two reference columns become sections at the foot, closed until wanted -
+ * three columns stacked in full is a page nobody can find anything on. The
+ * scores ride in the top bar because "what is Ana on?" is the question the room
+ * asks most and it should never cost a tap.
+ *
+ * The breakpoint is duplicated in `layout.ts`, which decides the *structure*.
+ * Keep the two numbers together.
+ */
+
+@media (max-width: 900px) {
+  /*
+   * The page scrolls, not a pane. On a handset a scroll container inside a
+   * scroll container is a trap: the wrong one takes the gesture and the host
+   * cannot reach the thing they are looking at.
+   */
+  .host-root {
+    height: auto;
+    min-height: 100dvh;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto;
+    gap: 0;
+    overflow: visible;
+    /* Clear of the home indicator, and of the docked ruling buttons. */
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .pane {
+    overflow: visible;
+    padding: 0.9rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .pane--stage {
+    /* The stage owns the screen; nothing below it competes for the first look. */
+    min-height: 60dvh;
+  }
+
+  /* --- The top bar -------------------------------------------------------- */
+
+  /*
+   * Sticky rather than fixed: it is reference, not a control, so it may scroll
+   * a little under a long clue if the host is reading rather than looking.
+   */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.6rem 0.9rem calc(0.6rem + env(safe-area-inset-top, 0px));
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .topbar__line {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .topbar__round {
+    font-family: var(--font-board);
+    font-weight: 800;
+    font-size: var(--text-lg);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--accent-text);
+  }
+
+  .topbar__code {
+    font-family: var(--font-board);
+    font-weight: 800;
+    font-size: var(--text-lg);
+    letter-spacing: 0.14em;
+    color: var(--text-dim);
+  }
+
+  /* Sideways rather than wrapping: six players must not push the clue off. */
+  .topbar__scores {
+    display: flex;
+    gap: 0.4rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    /* Room for the control marker without it clipping against the edge. */
+    padding-bottom: 2px;
+  }
+
+  .topbar__scores::-webkit-scrollbar {
+    display: none;
+  }
+
+  .topbar__score {
+    flex: 0 0 auto;
+    display: grid;
+    gap: 0.1rem;
+    padding: 0.3rem 0.6rem;
+    background: var(--surface-1);
+    border-bottom: 2px solid transparent;
+  }
+
+  /* Whoever holds the board, marked in their own colour. */
+  .topbar__score--control {
+    border-bottom-color: var(--player-color, var(--accent));
+    background: var(--surface-2);
+  }
+
+  .topbar__name {
+    font-size: var(--text-xs);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--player-color, var(--text-dim));
+  }
+
+  .topbar__money {
+    font-family: var(--font-board);
+    font-weight: 800;
+    font-size: var(--text-md);
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+
+  /* --- The dock ----------------------------------------------------------- */
+
+  /*
+   * The ruling buttons, in the thumb's reach and pinned there.
+   *
+   * This is the whole design in one rule. A host on a phone is standing up,
+   * looking at a room rather than at the screen, and reaching for the same two
+   * buttons over and over under time pressure - so those buttons must be in the
+   * same place every time, at the bottom where a thumb already is, and must
+   * never require a scroll to reach.
+   *
+   * Sticky rather than fixed so it belongs to the stage: scrolling down to the
+   * collapsed sections lets it go, which is right - down there the host is
+   * looking something up, not ruling on an answer.
+   */
+  .pane--stage .judge,
+  .pane--stage .actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 4;
+    margin-top: 1rem;
+    padding: 0.6rem 0 calc(0.6rem + env(safe-area-inset-bottom, 0px));
+    background: var(--bg);
+    box-shadow: 0 -0.5rem 1rem var(--bg);
+  }
+
+  /* Full width and side by side: the two biggest targets on the screen. */
+  .judge__btn {
+    min-height: 4rem;
+    font-size: var(--text-2xl);
+  }
+
+  .actions .btn {
+    /* One row of equal buttons rather than a ragged wrap under the thumb. */
+    flex: 1 1 8rem;
+    min-height: var(--touch);
+  }
+
+  .nudge {
+    min-height: var(--touch);
+    min-width: var(--touch);
+  }
+
+  /* --- Reading ------------------------------------------------------------ */
+
+  /*
+   * The clue is read aloud off this screen, so it gets the size it needs and
+   * the answer keeps the only gold box in the cockpit. A host squinting at a
+   * clue is a host reading it badly.
+   */
+  .clue-read {
+    font-size: var(--text-xl);
+    line-height: 1.5;
+  }
+
+  .answer-box__text {
+    font-size: var(--text-2xl);
+  }
+
+  .setup {
+    max-width: none;
+  }
+
+  /* --- The collapsed sections --------------------------------------------- */
+
+  .drawer {
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+  }
+
+  .drawer__summary {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: var(--touch);
+    padding: 0 0.9rem;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    cursor: pointer;
+    /* The default triangle is tiny and sits badly against uppercase mono. */
+    list-style: none;
+  }
+
+  .drawer__summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .drawer__summary::before {
+    content: "▸";
+    color: var(--accent-text);
+    transition: transform var(--dur-quick);
+  }
+
+  .drawer[open] .drawer__summary::before {
+    content: "▾";
+  }
+
+  .drawer .pane {
+    border-bottom: none;
+  }
+
+  /* --- The board picker --------------------------------------------------- */
+
+  /*
+   * The picker is a backstop on a phone - the pick lives on a player's own
+   * handset - so it is drawn small and legible rather than as a target-first
+   * grid. It is still tappable; it is just not what this screen is for.
+   */
+  .picker {
+    gap: 2px;
+  }
+
+  .picker__cell {
+    min-height: 2.4rem;
+    font-size: var(--text-sm);
+  }
+
+  .picker__head {
+    font-size: 0.7rem;
+    line-height: 1.05;
+  }
+
+  /* The minimap says what the picker underneath it already says. */
+  .minimap {
+    display: none;
+  }
+
+  /* --- Landscape ---------------------------------------------------------- */
+
+  /*
+   * A phone turned sideways has almost no height, so the dock would eat the
+   * clue. Two columns instead: reading on the left, ruling on the right, both
+   * always in view.
+   */
+  @media (orientation: landscape) and (max-height: 520px) {
+    .pane--stage {
+      min-height: 0;
+    }
+
+    .pane--stage .judge {
+      position: static;
+      padding-bottom: 0;
+      box-shadow: none;
+    }
+
+    .judge__btn {
+      min-height: 3rem;
+      font-size: var(--text-xl);
+    }
+
+    .topbar {
+      position: static;
+    }
+  }
+}
