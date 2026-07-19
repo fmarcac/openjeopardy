@@ -51,6 +51,27 @@ export const PICK_WINDOW_MS = 15_000;
  */
 export const PICK_WARNING_MS = 5_000;
 
+/**
+ * How long the field has to place a wager.
+ *
+ * This was the one phase in the game with no clock on it at all. A written
+ * round cannot start until every wager is in, so one player looking at their
+ * drink stopped the night - and the only thing that ever unstuck it was a
+ * 45-second grace that existed in auto mode alone. A clock everybody can see is
+ * a better answer than a rescue nobody was told about: run it out and you are
+ * wagered the minimum, which is the safe bet rather than a punishment.
+ *
+ * Final gets longer because there is more to weigh - it is the last decision of
+ * the night and the arithmetic is the whole round. A Daily Double is one square
+ * in the middle of a board and should not stop it for half a minute.
+ */
+export const DAILY_DOUBLE_WAGER_MS = 20_000;
+export const FINAL_WAGER_MS = 30_000;
+
+export function wagerWindowMs(phase: Phase): number {
+  return phase === "finalWager" ? FINAL_WAGER_MS : DAILY_DOUBLE_WAGER_MS;
+}
+
 // --- The early-press handicap ------------------------------------------------
 
 /**
@@ -184,6 +205,35 @@ export function isWrittenPhase(phase: Phase): boolean {
   );
 }
 
+/** The two phases where the field owes a blind wager. */
+export function isWagerPhase(phase: Phase): boolean {
+  return phase === "dailyDoubleWager" || phase === "finalWager";
+}
+
+/** The two phases where the field is writing - or about to be. */
+export function isWritingPhase(phase: Phase): boolean {
+  return phase === "dailyDoubleClue" || phase === "finalClue";
+}
+
+/**
+ * The clue is up and the host is reading it out; nobody may write yet.
+ *
+ * The beat exists because a written round used to put the question on screen
+ * and start a 25-second clock in the same frame, so the host was reading over
+ * the top of a countdown the room was already watching drain. Every other clue
+ * in the game separates "here is the question" from "go" - that is what opening
+ * the buzzers is - and this is the same separation for the rounds that are
+ * written rather than rung in.
+ *
+ * Marked by the writing clock being absent rather than by a phase of its own:
+ * the deadline is already the thing every surface reads to decide what to draw,
+ * and a phase that differs only in whether a clock is running is two names for
+ * one screen.
+ */
+export function isReadingWritten(state: GameState): boolean {
+  return isWritingPhase(state.phase) && state.finalDueAt === null;
+}
+
 /** Which written round is on screen, for the surfaces that have to title it. */
 export function writtenKind(phase: Phase): "dailyDouble" | "final" | null {
   if (phase.startsWith("dailyDouble")) return "dailyDouble";
@@ -252,6 +302,14 @@ export interface GameState {
    */
   readonly pickDueAt: number | null;
   /**
+   * When the field runs out of time to wager.
+   *
+   * Stamped by `armWagerClock` on arrival at a wager phase, the same way the
+   * pick clock is - three actions can land on a wager and a transition that
+   * forgets to set the deadline is a clock that silently never runs.
+   */
+  readonly wagerDueAt: number | null;
+  /**
    * When the Final Jeopardy! think music runs out.
    *
    * Advisory, like the answer clock: it turns the screen red and the sting
@@ -316,6 +374,7 @@ export function initialState(roomCode: string): GameState {
     buzzClosesAt: null,
     answerDueAt: null,
     pickDueAt: null,
+    wagerDueAt: null,
     finalDueAt: null,
     buzzQueue: [],
     answeringPlayerId: null,
@@ -463,9 +522,9 @@ export type Action =
   // this file stays pure and the tests stay deterministic; it defaults to 0.
   | { type: "openBuzzers"; at?: number }
   | { type: "openBuzzersNow"; at?: number }
-  | { type: "buzz"; playerId: string; offsetMs: number }
+  | { type: "buzz"; playerId: string; offsetMs: number; at?: number }
   | { type: "resolveBuzz"; at?: number }
-  | { type: "buzzWindowExpired" }
+  | { type: "buzzWindowExpired"; at?: number }
   | { type: "judge"; correct: boolean; at?: number }
   | { type: "revealAnswer" }
   /**
@@ -479,14 +538,18 @@ export type Action =
    * `nextPickerId` is drawn by the server, like every other die roll here.
    */
   | { type: "passPick"; nextPickerId: string; at?: number }
-  | { type: "nextRound" }
-  | { type: "startFinal" }
+  | { type: "nextRound"; at?: number }
+  | { type: "startFinal"; at?: number }
   // --- Written rounds: Final Jeopardy!, and a Daily Double -------------------
   /** Stop taking buy-ins on a Daily Double and freeze the field. */
-  | { type: "closeBuyIn" }
+  | { type: "closeBuyIn"; at?: number }
+  /** The wager clock ran out: whoever is missing is bet the minimum. */
+  | { type: "wagerWindowExpired"; at?: number }
   | { type: "submitWrittenResponse"; playerId: string; response: string }
-  /** Show the clue and start the writing clock, once every wager is in. */
+  /** Put the clue up for the host to read. No clock yet - see `startWriting`. */
   | { type: "revealWrittenClue"; at?: number }
+  /** The host has finished reading it out. Now the writing clock runs. */
+  | { type: "startWriting"; at?: number }
   | { type: "beginWrittenReveal" }
   | { type: "judgeWritten"; correct: boolean }
   /** Leave the last reveal - where the correct response is showing - and move on. */
@@ -580,7 +643,41 @@ const clocksOff = {
  * be able to crash the room.
  */
 export function reduce(state: GameState, action: Action): GameState {
-  return armPickClock(state, applyAction(state, action), action);
+  const after = applyAction(state, action);
+  return armWagerClock(state, armPickClock(state, after, action), action);
+}
+
+/** The server's clock at dispatch, or 0 in a test that did not care. */
+function clockOf(action: Action): number {
+  return "at" in action ? (action.at ?? 0) : 0;
+}
+
+/**
+ * Keep the wager clock in step with the phase, in one place.
+ *
+ * Exactly the shape `armPickClock` uses, and for the same reason: a Daily
+ * Double reaches its wagers from three different actions (the last buy-in, the
+ * host closing the window, the window expiring) and Final reaches its own from
+ * a fourth. Stamping inside the switch means four places to forget.
+ */
+function armWagerClock(
+  before: GameState,
+  after: GameState,
+  action: Action,
+): GameState {
+  if (after === before) return after;
+
+  if (isWagerPhase(after.phase)) {
+    // Only on arrival. Re-stamping would hand the room a fresh window every
+    // time somebody else's wager landed.
+    if (isWagerPhase(before.phase)) return after;
+    return {
+      ...after,
+      wagerDueAt: clockOf(action) + wagerWindowMs(after.phase),
+    };
+  }
+
+  return after.wagerDueAt === null ? after : { ...after, wagerDueAt: null };
 }
 
 /**
@@ -603,10 +700,12 @@ function armPickClock(
     // would hand a player a fresh ten seconds every time anybody's score
     // changed underneath them.
     if (before.phase === "board") return after;
-    const at = "at" in action ? (action.at ?? 0) : 0;
     return {
       ...after,
-      pickDueAt: after.controlPlayerId === null ? null : at + PICK_WINDOW_MS,
+      pickDueAt:
+        after.controlPlayerId === null
+          ? null
+          : clockOf(action) + PICK_WINDOW_MS,
     };
   }
 
@@ -865,8 +964,23 @@ function applyAction(state: GameState, action: Action): GameState {
           : joined;
       }
 
-      if (state.phase !== "clue" || !state.buzzersOpen) return state;
-      if (state.answeringPlayerId !== null) return state;
+      /*
+       * Late presses join the back of the queue rather than being dropped.
+       *
+       * The winner is still decided by `resolveBuzz` off the first 150ms, and
+       * nothing here can steal a clue from whoever won it. What this fixes is
+       * everything the queue was *already* supposed to do: a miss hands the
+       * clue to the next player in line rather than reopening the buzzers, and
+       * the race strip on the board shows the whole field rather than one name.
+       *
+       * Both were quietly dead. Human reaction spread is far wider than the
+       * grace window, so once the winner was picked every other press was
+       * discarded and the queue was almost always one player long - which made
+       * the strip look broken and turned every miss into a reopened clue.
+       */
+      if (state.phase !== "clue") return state;
+      if (!state.buzzersOpen && state.answeringPlayerId === null) return state;
+      if (state.answerRevealed) return state;
       if (state.lockedOutPlayerIds.includes(action.playerId)) return state;
       if (state.buzzQueue.some((entry) => entry.playerId === action.playerId))
         return state;
@@ -1128,20 +1242,60 @@ function applyAction(state: GameState, action: Action): GameState {
       // Nobody sees the clue until every wager is in. That is what makes the
       // wager a real bet rather than a reaction to the question.
       if (!allSubmitted(state, state.wagers)) return state;
-      // The clue and the think music start together, so the deadline is set
-      // here rather than by the server's timer - every surface then counts down
-      // against the same instant.
-      const phase = isFinal ? "finalClue" : ("dailyDoubleClue" as const);
+      /*
+       * The clue goes up with no clock on it.
+       *
+       * The host has a question to read out and the room has not heard it yet,
+       * so starting the writing window here meant reading aloud over a bar the
+       * room was already watching drain. `startWriting` is the "go" - the same
+       * split every buzzed clue already has between showing the question and
+       * opening the buzzers, and the host owns it in both modes for the same
+       * reason: only they know when they have finished the sentence.
+       */
       return {
         ...state,
-        phase,
-        finalDueAt: (action.at ?? 0) + writingWindowMs(phase),
+        phase: isFinal ? "finalClue" : "dailyDoubleClue",
+        finalDueAt: null,
       };
     }
 
+    case "startWriting": {
+      if (!isWritingPhase(state.phase)) return state;
+      // Already running. A second press is not an error, it is just late.
+      if (state.finalDueAt !== null) return state;
+      return {
+        ...state,
+        finalDueAt: clockOf(action) + writingWindowMs(state.phase),
+      };
+    }
+
+    case "wagerWindowExpired": {
+      if (!isWagerPhase(state.phase)) return state;
+      const round = currentRound(state);
+      /*
+       * Whoever is holding the room up is bet the minimum.
+       *
+       * The least you could have bet is a bad outcome and deliberately so - it
+       * is still a better one than a night that cannot start. It is also never
+       * a surprise: the same clock has been counting down on the board and in
+       * their hand for the whole window.
+       */
+      const wagers = { ...state.wagers };
+      for (const player of fieldPlayers(state)) {
+        if (wagers[player.id] !== undefined) continue;
+        wagers[player.id] =
+          state.phase === "finalWager"
+            ? finalWagerBounds(player.score).min
+            : dailyDoubleWagerBounds(player.score, round?.topValue ?? 0).min;
+      }
+      return { ...state, wagers };
+    }
+
     case "submitWrittenResponse": {
-      if (state.phase !== "finalClue" && state.phase !== "dailyDoubleClue")
-        return state;
+      if (!isWritingPhase(state.phase)) return state;
+      // Still being read out. Nothing may land yet - the last response starts
+      // the reveal, so one early submission would cut the host off mid-clue.
+      if (isReadingWritten(state)) return state;
       // Only the field writes. On a Daily Double that is whoever bought in; in
       // Final it is whoever was in the black when the round was frozen.
       if (!state.writtenField.includes(action.playerId)) return state;

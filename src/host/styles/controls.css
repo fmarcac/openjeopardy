@@ -183,3 +183,26 @@
     min-height: var(--touch);
   }
 }
+
+/*
+ * "The room is not running this code."
+ *
+ * Loud on purpose, and it does not go away: the failure it describes is silent,
+ * it makes correct fixes look broken, and the only way out of it is restarting
+ * a process. Signal red, which does not flip with the theme - this is a warning,
+ * not chrome.
+ */
+.stale-banner {
+  grid-column: 1 / -1;
+  padding: 0.55rem 0.9rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  color: #fff;
+  background: #8f1414;
+  border-bottom: 2px solid var(--signal);
+}
+
+.stale-banner strong {
+  color: #ffd7d7;
+}

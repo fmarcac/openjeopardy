@@ -12,6 +12,7 @@ import {
   ANSWER_WINDOW_MS,
   PICK_WARNING_MS,
   PICK_WINDOW_MS,
+  wagerWindowMs,
   writingWindowMs,
 } from "../shared/rules.js";
 import type { ClientView } from "../shared/views.js";
@@ -20,6 +21,73 @@ import type { ClientView } from "../shared/views.js";
 function submitOnEnter(input: HTMLInputElement, submit: () => void): void {
   input.addEventListener("keydown", (event) => {
     if (event.key === "Enter") submit();
+  });
+}
+
+/**
+ * What this phone has typed but not yet sent, kept outside the DOM.
+ *
+ * The surface rebuilds whenever anything in the view changes, and everyone
+ * else's `hasWagered`/`hasResponded` is in the view - so somebody else locking
+ * in tore this phone's `<input>` out from under its owner and built a new one.
+ * A wager snapped back to the maximum and a half-typed answer vanished, which
+ * from the player's side is exactly "Lock it in doesn't work": they pressed it
+ * and it sent the wrong thing, or nothing.
+ *
+ * The same class of bug as a ticking clock causing a re-render, and it needs
+ * the same kind of answer - except a text field cannot be written into a text
+ * node, so the draft is held here and restored on the way back in, caret and
+ * all. Cleared when the round that owns it ends.
+ */
+const drafts = new Map<string, string>();
+/** Which draft owned the keyboard when the last rebuild took it away. */
+let focusedKey: string | null = null;
+
+export function clearDrafts(): void {
+  drafts.clear();
+  focusedKey = null;
+}
+
+/**
+ * Wire an input to its draft: restore what was typed, remember every keystroke,
+ * and put the caret back where the player left it.
+ */
+function keepDraft(input: HTMLInputElement, key: string, fallback = ""): void {
+  const saved = drafts.get(key);
+  input.value = saved ?? fallback;
+  input.addEventListener("input", () => drafts.set(key, input.value));
+
+  /*
+   * Focus is part of the draft.
+   *
+   * Losing it mid-word closes the keyboard on a phone, which is worse than
+   * losing the text: the player has to tap back in and find their place. But it
+   * must only come back for somebody who was actually typing - a phone that has
+   * not been touched must never be handed a keyboard it did not ask for.
+   *
+   * Removal from the DOM fires `blur` just as a real dismissal does, so the two
+   * are told apart by whether the element is still in the document: a blur from
+   * a still-connected input is the player putting the keyboard away, and a blur
+   * from a disconnected one is the rebuild that this whole mechanism exists to
+   * survive.
+   */
+  input.addEventListener("focus", () => {
+    focusedKey = key;
+  });
+  input.addEventListener("blur", () => {
+    if (input.isConnected && focusedKey === key) focusedKey = null;
+  });
+
+  if (focusedKey !== key) return;
+  queueMicrotask(() => {
+    if (!input.isConnected) return;
+    input.focus({ preventScroll: true });
+    const end = input.value.length;
+    try {
+      input.setSelectionRange(end, end);
+    } catch {
+      // `number` inputs refuse selection ranges in some browsers. Harmless.
+    }
   });
 }
 
@@ -67,23 +135,49 @@ export function renderWager(
     class: "big-input",
     type: "number",
     inputmode: "numeric",
-    value: String(max),
     min: String(min),
     max: String(max),
   });
+  // The maximum is the starting figure, not the answer. Held as a draft so
+  // another player's wager landing cannot snap it back to the top - which is
+  // what used to happen, and it bet the maximum for anybody who did not notice.
+  keepDraft(input, "wager", String(max));
 
   const submit = () => {
     const amount = Number(input.value);
     if (!Number.isFinite(amount)) return;
+    drafts.delete("wager");
     context.send({ type: "submitWager", amount });
   };
   submitOnEnter(input, submit);
+
+  /*
+   * The wager clock, in the hand of the person it is waiting on.
+   *
+   * This was the one thing in the game a player could be subject to with
+   * nothing on screen counting: the round could not begin until every wager was
+   * in, so the room simply waited. Run it out and the minimum is bet for you,
+   * which is worth knowing before it happens rather than after.
+   */
+  const seconds = h("div", { class: "panel__clock", text: "" });
+  const meter = h("div", { class: "panel__meter" });
+  context.countdown(
+    view.wagerDueAt,
+    wagerWindowMs(view.phase),
+    (left, progress) => {
+      seconds.textContent = left > 0 ? `${Math.ceil(left)}s` : "Time";
+      seconds.classList.toggle("panel__clock--urgent", left > 0 && left < 6);
+      meter.style.setProperty("--fill", String(progress));
+    },
+  );
 
   return h(
     "div",
     { class: "panel" },
     h("div", { class: "panel__title", text: label }),
     h("div", { class: "panel__hint", text: `${money(min)} to ${money(max)}` }),
+    view.wagerDueAt !== null ? seconds : null,
+    view.wagerDueAt !== null ? meter : null,
     input,
     h("button", { class: "big-btn", text: "Lock it in", onclick: submit }),
     h("div", {
@@ -106,8 +200,13 @@ export function renderFinalResponse(
     autocapitalize: "off",
   });
 
+  // Survives a rebuild, which happens every time anybody else locks in - and
+  // used to wipe whatever this player was halfway through typing.
+  keepDraft(input, "written");
+
   const submit = () => {
     if (!input.value.trim()) return;
+    drafts.delete("written");
     context.send({ type: "submitWrittenResponse", response: input.value });
   };
   submitOnEnter(input, submit);
@@ -127,6 +226,16 @@ export function renderFinalResponse(
     },
   );
 
+  /*
+   * The host is still reading it out, so there is nothing to do but listen.
+   *
+   * The input is withheld rather than disabled: the last response in starts the
+   * reveal, so a phone that could send one early would cut the host off in the
+   * middle of the question. Withholding it also says what is happening, where a
+   * greyed-out box would only say that something is wrong.
+   */
+  const reading = view.finalDueAt === null;
+
   return h(
     "div",
     { class: "panel" },
@@ -138,11 +247,15 @@ export function renderFinalResponse(
     view.written?.text
       ? h("div", { class: "panel__clue", text: view.written.text })
       : null,
-    seconds,
-    meter,
-    input,
-    h("button", { class: "big-btn", text: "Lock it in", onclick: submit }),
-    h("div", { class: "panel__hint", text: "Phrase it as a question" }),
+    reading ? null : seconds,
+    reading ? null : meter,
+    reading ? null : input,
+    reading
+      ? h("div", { class: "panel__hint", text: "Listen  -  the clock is not running yet" })
+      : h("button", { class: "big-btn", text: "Lock it in", onclick: submit }),
+    reading
+      ? null
+      : h("div", { class: "panel__hint", text: "Phrase it as a question" }),
   );
 }
 

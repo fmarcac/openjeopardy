@@ -19,6 +19,10 @@ export type Mode =
   | "held"
   | "sent"
   | "won"
+  /** Somebody else won it, but this phone may still join the queue behind them. */
+  | "queue"
+  /** Rang in, lost the race, and is next in line if the winner misses. */
+  | "queued"
   | "beaten"
   | "locked";
 
@@ -34,6 +38,11 @@ export const COPY: Record<Mode, { label: string; sub: string }> = {
   // The one state a player must not be able to misread from across the room,
   // holding the phone at waist height, with the television in front of them.
   won: { label: "YOUR TURN", sub: "Say it out loud" },
+  // Pressable, and deliberately not red: this is an opportunity, not a lockout.
+  // The clue falls to the queue if the player on the hook misses it, so getting
+  // in line is a real move rather than a consolation.
+  queue: { label: "Get in line", sub: "in case they miss it" },
+  queued: { label: "In line", sub: "it comes to you if they miss" },
   beaten: { label: "", sub: "got in first" },
   locked: { label: "Locked out", sub: "Sit this clue out" },
   // The label is the handicap counting down, written by the ticker. The reason
@@ -77,7 +86,19 @@ export function currentMode(
   if (!me) return "standby";
   if (me.isAnswering) return "won";
   if (me.lockedOut) return "locked";
-  if (me.beatenBy) return "beaten";
+  /*
+   * Somebody else got in first. Three different things that can mean, and the
+   * old screen said "beaten" to all of them - which reads as "you are out of
+   * this clue", and since the queue survives a wrong answer it is not true.
+   */
+  if (me.beatenBy) {
+    // Already in line: this phone rang in and lost the race, and the clue falls
+    // to it if the player on the hook misses.
+    if (view.buzzRace.some((entry) => entry.playerId === me.id)) return "queued";
+    // Not in yet, and may still join.
+    if (me.canBuzz) return "queue";
+    return "beaten";
+  }
   if (view.buzzArming) return "arming";
   if (sentForClueId !== null && sentForClueId === view.clue?.id) return "sent";
   if (me.canBuzz) {

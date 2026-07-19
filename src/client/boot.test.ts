@@ -433,8 +433,12 @@ describe("the phone specifically", () => {
         answeringPlayerId: "p2",
       })),
     });
-    expect(modeNow()).toBe("buzzer--beaten");
-    expect(document.querySelector(".buzzer__label")?.textContent).toBe("Priya");
+    // Beaten, but the clue is still live - so the button offers a place in the
+    // queue rather than going inert. The clue falls to it if Priya misses.
+    expect(modeNow()).toBe("buzzer--queue");
+    expect(document.querySelector(".buzzer__label")?.textContent).toBe(
+      "Get in line",
+    );
 
     socket.deliver({
       type: "state",

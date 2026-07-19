@@ -181,6 +181,26 @@ function render(view: ClientView, context: RenderContext): Node {
   const stage = renderStage(panes, notice, (file) => void loadFile(file));
 
   /*
+   * The dev server is running code older than the source on disk.
+   *
+   * Vite reloads the browser and not the room, so from here the game simply
+   * behaves as though the last few fixes were never made. It is the only
+   * condition in the app that makes correct code look broken, so it is said
+   * plainly, at the top of the screen the person is already looking at.
+   */
+  if (view.serverStale)
+    frame.append(
+      h(
+        "div",
+        { class: "stale-banner" },
+        h("strong", { text: "Server code changed. " }),
+        h("span", {
+          text: "The browser has it and this room does not  -  restart the dev server.",
+        }),
+      ),
+    );
+
+  /*
    * On a phone the cockpit is one column with the stage at the top, because
    * the stage is the only part that is ever urgent. The two reference columns
    * become sections at the foot of the page, closed until they are wanted -

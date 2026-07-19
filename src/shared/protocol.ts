@@ -77,7 +77,10 @@ export type HostAction =
   | { type: "backToBoard" }
   | { type: "nextRound" }
   | { type: "startFinal" }
+  /** Put the clue up for the host to read out. No writing clock yet. */
   | { type: "revealWrittenClue" }
+  /** Done reading it. Start the writing clock - the written round's "go". */
+  | { type: "startWriting" }
   | { type: "beginWrittenReveal" }
   | { type: "judgeWritten"; correct: boolean }
   /** Leave the beat where the correct response is showing. */
@@ -141,9 +144,12 @@ export {
   BUZZ_ARM_MS,
   BUZZ_GRACE_MS,
   BUZZ_WINDOW_MS,
+  DAILY_DOUBLE_WAGER_MS,
   FINAL_THINK_MS,
+  FINAL_WAGER_MS,
   PICK_WARNING_MS,
   PICK_WINDOW_MS,
+  wagerWindowMs,
   writingWindowMs,
 } from "./rules.js";
 

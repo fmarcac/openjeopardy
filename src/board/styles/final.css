@@ -90,6 +90,15 @@
   width: 100%;
   max-width: 100%;
   min-width: 0;
+  /*
+   * The row does not run to the very edge of the stage.
+   *
+   * The spotlit card carries an outline and a wide glow, both of which are
+   * drawn *outside* its box and so are not accounted for by the flex layout -
+   * against a flush edge the glow is cut in half and the card reads as running
+   * off the screen even when the geometry says it fits exactly.
+   */
+  padding-inline: clamp(0.5rem, 1.5vw, 1.5rem);
 }
 
 /*
@@ -207,10 +216,17 @@
     0 2rem 5rem rgb(0 0 0 / 0.5);
 }
 
-/* Face down: in the field, not yet turned. */
+/*
+ * Face down: in the field, not yet turned.
+ *
+ * It keeps a visible edge. Without one the last card in a row was a dim patch
+ * with no boundary, which from a sofa reads as the field being clipped rather
+ * than as a player still to come - the exact thing this card exists to show.
+ */
 .reveal-card--hidden {
   background: linear-gradient(180deg, #0a1074, #060a4a);
-  opacity: 0.5;
+  outline: 2px solid rgb(255 255 255 / 0.14);
+  opacity: 0.55;
 }
 
 .reveal-card--hidden .reveal-card__response {
@@ -284,4 +300,27 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--gold-bright);
+}
+
+/*
+ * "Listen to the question."
+ *
+ * Where the writing clock goes once it is running. It occupies the same slot so
+ * the scene does not jump when the host starts the clock, and it says what is
+ * happening rather than showing a stopped timer - a clock reading 30.0 and not
+ * moving is indistinguishable from a game that has crashed.
+ */
+.final__reading {
+  font-family: var(--font-mono);
+  font-size: var(--board-sub);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--parchment-dim);
+  animation: reading-breathe 2.4s ease-in-out infinite alternate;
+}
+
+@keyframes reading-breathe {
+  to {
+    opacity: 0.45;
+  }
 }

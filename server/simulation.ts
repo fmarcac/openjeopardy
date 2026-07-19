@@ -161,6 +161,22 @@ export class Simulation {
       this.respondedFor.clear();
     }
 
+    /*
+     * The writing clock just started, so the field may write.
+     *
+     * Keyed on the deadline appearing rather than on the phase changing: a
+     * written clue now goes up with no clock while the host reads it out, and a
+     * bot that wrote during that beat would have its response rejected and then
+     * never try again - which stalls the round with nothing on screen to say
+     * why. The same rule a phone follows.
+     */
+    if (
+      before.finalDueAt === null &&
+      after.finalDueAt !== null &&
+      (after.phase === "finalClue" || after.phase === "dailyDoubleClue")
+    )
+      this.answerFinal(after);
+
     if (before.phase === after.phase) return;
 
     // A Daily Double is a written round now, so the bots play it exactly the
@@ -168,8 +184,6 @@ export class Simulation {
     // phone uses, so if any of it is broken, test mode shows it.
     if (after.phase === "dailyDoubleWager") this.wagerDailyDouble(after);
     if (after.phase === "finalWager") this.wagerFinal(after);
-    if (after.phase === "finalClue" || after.phase === "dailyDoubleClue")
-      this.answerFinal(after);
   }
 
   /**

@@ -376,6 +376,35 @@
   background-color: var(--buzz-beaten-bg);
 }
 
+/*
+ * Somebody else is answering, and this phone can still get in line.
+ *
+ * Deliberately not the lockout red and not the live gold. The clue falls to the
+ * queue if the player on the hook misses, so this is a real move with a real
+ * payoff - but it is not the race, and a player must never confuse the two.
+ * A lit edge on the inert `beaten` field says "there is something here" without
+ * claiming the button is live for the buzz.
+ */
+.buzzer--queued {
+  color: var(--buzz-beaten-fg);
+  background-color: var(--buzz-beaten-bg);
+  box-shadow: inset 0 0 0 0.35rem var(--go);
+}
+
+.buzzer--queued .buzzer__label {
+  color: var(--go);
+}
+
+.buzzer--queue {
+  color: var(--buzz-beaten-fg);
+  background-color: var(--buzz-beaten-bg);
+  box-shadow: inset 0 0 0 0.35rem var(--gold);
+}
+
+.buzzer--queue .buzzer__label {
+  color: var(--gold);
+}
+
 .buzzer--beaten .buzzer__label {
   font-size: clamp(2.5rem, 13vmin, 6rem);
   color: var(--text);

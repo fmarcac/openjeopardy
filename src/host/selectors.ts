@@ -51,6 +51,21 @@ export function canJudgeWritten(view: ClientView): boolean {
 }
 
 /**
+ * The clue is up and the host is reading it out, with no writing clock running.
+ *
+ * The written round's equivalent of an armed-but-unopened buzzer, and the host
+ * owns the transition for the same reason they own that one: only they know
+ * when they have finished the sentence. A clock guessing at reading pace either
+ * talks over them or leaves the room waiting.
+ */
+export function isReadingWritten(view: ClientView): boolean {
+  return (
+    (view.phase === "dailyDoubleClue" || view.phase === "finalClue") &&
+    view.finalDueAt === null
+  );
+}
+
+/**
  * The answer can be put up and the clue ended without anybody scoring - what
  * the host does when the room has run dry.
  */
@@ -75,6 +90,8 @@ export function nextBeat(view: ClientView): HostAction | null {
   if (view.phase === "dailyDoubleBuzz") return { type: "closeBuyIn" };
   if (view.phase === "dailyDoubleWager" || view.phase === "finalWager")
     return { type: "revealWrittenClue" };
+  // Reading it out comes before writing, and writing before revealing.
+  if (isReadingWritten(view)) return { type: "startWriting" };
   if (view.phase === "dailyDoubleClue" || view.phase === "finalClue")
     return { type: "beginWrittenReveal" };
   // Every response ruled on: the way out of a written round.

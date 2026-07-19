@@ -41,6 +41,7 @@ function view(rest: Partial<ClientView> = {}): ClientView {
     buzzClosesAt: null,
     answerDueAt: null,
     pickDueAt: null,
+    wagerDueAt: null,
     finalDueAt: null,
     buzzRace: [],
     written: null,
@@ -199,9 +200,17 @@ describe("A carries on", () => {
     expect(actionForButton(A, written("dailyDoubleWager"))?.type).toBe(
       "revealWrittenClue",
     );
+    // The clue is up with no clock: the host is reading it out, and A is what
+    // starts the writing window.
     expect(actionForButton(A, written("dailyDoubleClue"))?.type).toBe(
-      "beginWrittenReveal",
+      "startWriting",
     );
+    expect(
+      actionForButton(A, {
+        ...written("dailyDoubleClue"),
+        finalDueAt: 30_000,
+      })?.type,
+    ).toBe("beginWrittenReveal");
     // A card is up: the host owes a ruling, so there is nothing to carry on to.
     expect(actionForButton(A, written("dailyDoubleReveal", "p1"))).toBeNull();
     // Field exhausted: this is the way out.

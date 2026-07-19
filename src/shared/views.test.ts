@@ -157,6 +157,7 @@ function atFinalClue(): GameState {
     { type: "submitWager", playerId: "a", amount: 2000 },
     { type: "submitWager", playerId: "b", amount: 500 },
     { type: "revealWrittenClue" },
+    { type: "startWriting" },
   );
 }
 
@@ -266,6 +267,7 @@ describe("clue projection", () => {
       atDailyDoubleWager(),
       { type: "submitWager", playerId: "a", amount: 500 },
       { type: "revealWrittenClue", at: 0 },
+      { type: "startWriting", at: 0 },
     );
     expect(boardView(state).clue?.text).toBe("A0 clue 3");
     // And the written view is what the board actually draws it from.
@@ -423,6 +425,7 @@ describe("the answer key", () => {
       { type: "submitWager", playerId: "a", amount: 100 },
       { type: "submitWager", playerId: "b", amount: 100 },
       { type: "revealWrittenClue" },
+      { type: "startWriting" },
     );
     const finalReveal = reduce(finalClue, { type: "beginWrittenReveal" });
     const podium = run(
@@ -549,15 +552,33 @@ describe("me", () => {
     expect(buzzView(arming, "a").me?.canBuzz).toBe(false);
   });
 
-  it("refuses a buzz once somebody else is answering", () => {
+  /*
+   * Losing the race does not end the clue for you.
+   *
+   * The winner is settled and nothing can take the clue off them, but the queue
+   * is what the clue falls to if they miss - so a player who has not rung in
+   * may still get in line, and the one already answering may not buzz at all.
+   */
+  it("lets a beaten player queue up behind whoever is answering", () => {
     const state = run(
       atClue(),
       { type: "buzz", playerId: "a", offsetMs: 100 },
       { type: "resolveBuzz" },
     );
-    expect(buzzView(state, "b").me?.canBuzz).toBe(false);
+    expect(buzzView(state, "b").me?.canBuzz).toBe(true);
+    expect(buzzView(state, "b").me?.beatenBy).toBe("A");
     expect(buzzView(state, "a").me?.canBuzz).toBe(false);
     expect(buzzView(state, "a").me?.isAnswering).toBe(true);
+  });
+
+  it("refuses a second buzz from somebody already in the queue", () => {
+    const state = run(
+      atClue(),
+      { type: "buzz", playerId: "a", offsetMs: 100 },
+      { type: "resolveBuzz" },
+      { type: "buzz", playerId: "b", offsetMs: 900 },
+    );
+    expect(buzzView(state, "b").me?.canBuzz).toBe(false);
   });
 
   it("refuses a buzz from a player who is locked out", () => {

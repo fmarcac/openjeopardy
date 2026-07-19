@@ -341,6 +341,7 @@ describe("the writing clock's sting", () => {
     phone.send({ type: "submitWager", amount: 100 });
     await settle();
     host.send({ type: "host", action: { type: "revealWrittenClue" } });
+    host.send({ type: "host", action: { type: "startWriting" } });
     await settle();
 
     board.events.length = 0;
@@ -712,6 +713,7 @@ describe("test mode", () => {
 
     // Everybody who bought in wagered, so the clue can go out.
     host.send({ type: "host", action: { type: "revealWrittenClue" } });
+    host.send({ type: "host", action: { type: "startWriting" } });
     await settle();
     expect(host.view.phase).toBe("dailyDoubleClue");
   }, 15_000);
@@ -756,6 +758,7 @@ describe("a Daily Double, over the wire", () => {
 
     const before = Date.now();
     host.send({ type: "host", action: { type: "revealWrittenClue" } });
+    host.send({ type: "host", action: { type: "startWriting" } });
     await settle();
 
     expect(host.view.phase).toBe("dailyDoubleClue");
@@ -819,6 +822,7 @@ describe("a Daily Double, over the wire", () => {
     for (const action of [
       { type: "closeBuyIn" },
       { type: "revealWrittenClue" },
+      { type: "startWriting" },
       { type: "beginWrittenReveal" },
       { type: "judgeWritten", correct: false },
       { type: "finishWrittenReveal" },

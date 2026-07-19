@@ -10,6 +10,10 @@ import {
   EARLY_PRESS_PENALTY_MS,
   MAX_EARLY_PENALTY_MS,
   NO_EARLY_PRESSES,
+  DAILY_DOUBLE_WAGER_MS,
+  FINAL_THINK_MS,
+  FINAL_WAGER_MS,
+  isReadingWritten,
   PICK_WINDOW_MS,
   revealOrder,
   dailyDoubleWagerBounds,
@@ -611,6 +615,7 @@ describe("Daily Double", () => {
       { type: "closeBuyIn" },
       { type: "submitWager", playerId: "a", amount: 500 },
       { type: "revealWrittenClue", at: 5_000 },
+      { type: "startWriting", at: 5_000 },
     );
     // A wager placed after seeing the question is not a wager.
     expect(state.phase).toBe("dailyDoubleWager");
@@ -619,6 +624,7 @@ describe("Daily Double", () => {
       state,
       { type: "submitWager", playerId: "b", amount: 200 },
       { type: "revealWrittenClue", at: 5_000 },
+      { type: "startWriting", at: 5_000 },
     );
     expect(state.phase).toBe("dailyDoubleClue");
     expect(state.finalDueAt).toBe(5_000 + ANSWER_WINDOW_MS);
@@ -633,6 +639,7 @@ describe("Daily Double", () => {
       { type: "submitWager", playerId: "a", amount: 1500 },
       { type: "submitWager", playerId: "b", amount: 400 },
       { type: "revealWrittenClue", at: 0 },
+      { type: "startWriting", at: 0 },
       { type: "submitWrittenResponse", playerId: "a", response: "What is A?" },
       // The last response starts the reveal by itself: the clock has nothing
       // left to count and the think music nothing left to think about.
@@ -672,6 +679,7 @@ describe("Daily Double", () => {
       { type: "submitWager", playerId: "a", amount: 100 },
       { type: "submitWager", playerId: "b", amount: 100 },
       { type: "revealWrittenClue", at: 0 },
+      { type: "startWriting", at: 0 },
       { type: "beginWrittenReveal" },
       { type: "judgeWritten", correct: true },
       // One of the two has been ruled on; the round is not over.
@@ -735,6 +743,7 @@ describe("Daily Double", () => {
       { type: "closeBuyIn" },
       { type: "submitWager", playerId: "a", amount: 100 },
       { type: "revealWrittenClue", at: 9_000 },
+      { type: "startWriting", at: 9_000 },
     );
     // Not Final's thirty: thirty seconds of silence mid-round lands wrong.
     expect(state.finalDueAt).toBe(9_000 + ANSWER_WINDOW_MS);
@@ -807,6 +816,7 @@ describe("Final Jeopardy!", () => {
       state,
       { type: "submitWager", playerId: "a", amount: 500 },
       { type: "revealWrittenClue" },
+      { type: "startWriting" },
     );
     expect(state.phase).toBe("finalWager");
 
@@ -814,6 +824,7 @@ describe("Final Jeopardy!", () => {
       state,
       { type: "submitWager", playerId: "b", amount: 100 },
       { type: "revealWrittenClue" },
+      { type: "startWriting" },
     );
     expect(state.phase).toBe("finalClue");
   });
@@ -846,6 +857,7 @@ describe("Final Jeopardy!", () => {
       { type: "submitWager", playerId: "a", amount: 2000 },
       { type: "submitWager", playerId: "b", amount: 1000 },
       { type: "revealWrittenClue" },
+      { type: "startWriting" },
       { type: "beginWrittenReveal" },
       { type: "judgeWritten", correct: false }, // b, the trailing player, first
     );
@@ -873,6 +885,7 @@ describe("Final Jeopardy!", () => {
       state,
       { type: "submitWager", playerId: "a", amount: 100 },
       { type: "revealWrittenClue" },
+      { type: "startWriting" },
       { type: "submitWrittenResponse", playerId: "b", response: "what is nope" },
     );
     expect(state.writtenResponses["b"]).toBeUndefined();
@@ -916,6 +929,7 @@ describe("out-of-phase actions", () => {
       { type: "judgeWritten", correct: true },
       { type: "backToBoard" },
       { type: "revealWrittenClue" },
+      { type: "startWriting" },
       { type: "submitWrittenResponse", playerId: "a", response: "x" },
     ];
     for (const action of actions) {
@@ -1408,5 +1422,316 @@ describe("the clock on choosing a square", () => {
       at: 55_000,
     } as Action);
     expect(state.pickDueAt).toBe(50_000 + PICK_WINDOW_MS);
+  });
+});
+
+// --- Reading the clue out ---------------------------------------------------
+
+/**
+ * A written round now separates "here is the question" from "go", exactly as an
+ * ordinary clue separates showing the clue from opening the buzzers - and for
+ * the same reason: only the host knows when they have finished the sentence.
+ */
+describe("the beat where the host reads a written clue out", () => {
+  const field = [player("a", 1000), player("b", 800)];
+
+  function atWager(): GameState {
+    return run(
+      seated(field, buildGame({ dailyDoubleAt: "c0q0" })),
+      { type: "pickClue", clueId: "r0c0q0", at: 1_000 },
+      { type: "openBuzzersNow", at: 1_000 },
+      { type: "buzz", playerId: "b", offsetMs: 10 },
+      { type: "closeBuyIn", at: 2_000 },
+    );
+  }
+
+  function written(): GameState {
+    return run(
+      atWager(),
+      { type: "submitWager", playerId: "a", amount: 400 },
+      { type: "submitWager", playerId: "b", amount: 300 },
+    );
+  }
+
+  it("puts the clue up with no writing clock running", () => {
+    const state = run(written(), { type: "revealWrittenClue", at: 5_000 });
+    expect(state.phase).toBe("dailyDoubleClue");
+    expect(state.finalDueAt).toBeNull();
+    expect(isReadingWritten(state)).toBe(true);
+  });
+
+  /*
+   * The last response in starts the reveal, so one phone submitting early would
+   * cut the host off in the middle of the question.
+   */
+  it("refuses a response until the clock has started", () => {
+    const reading = run(written(), { type: "revealWrittenClue", at: 5_000 });
+    const tried = reduce(reading, {
+      type: "submitWrittenResponse",
+      playerId: "a",
+      response: "too soon",
+    });
+    expect(tried).toBe(reading);
+    expect(tried.writtenResponses).toEqual({});
+  });
+
+  it("starts the window when the host says they have finished", () => {
+    const state = run(
+      written(),
+      { type: "revealWrittenClue", at: 5_000 },
+      { type: "startWriting", at: 12_000 },
+    );
+    expect(state.finalDueAt).toBe(12_000 + ANSWER_WINDOW_MS);
+    expect(isReadingWritten(state)).toBe(false);
+  });
+
+  it("ignores a second press rather than restarting the clock", () => {
+    const going = run(
+      written(),
+      { type: "revealWrittenClue", at: 5_000 },
+      { type: "startWriting", at: 12_000 },
+    );
+    expect(reduce(going, { type: "startWriting", at: 20_000 })).toBe(going);
+  });
+
+  it("takes responses once it is running", () => {
+    const state = run(
+      written(),
+      { type: "revealWrittenClue", at: 5_000 },
+      { type: "startWriting", at: 12_000 },
+      { type: "submitWrittenResponse", playerId: "a", response: "Tesla" },
+    );
+    expect(state.writtenResponses).toEqual({ a: "Tesla" });
+  });
+
+  /** Final gets its full thirty seconds; a Daily Double gets a clue's window. */
+  it("gives Final the longer window", () => {
+    const state = run(
+      { ...seated([player("a", 1000)]), phase: "roundEnd" as const },
+      { type: "startFinal", at: 0 },
+      { type: "submitWager", playerId: "a", amount: 500 },
+      { type: "revealWrittenClue", at: 1_000 },
+      { type: "startWriting", at: 4_000 },
+    );
+    expect(state.finalDueAt).toBe(4_000 + FINAL_THINK_MS);
+  });
+});
+
+// --- The wager clock --------------------------------------------------------
+
+/**
+ * The one phase that used to have no clock at all. A written round cannot begin
+ * until every wager is in, so a single player looking at their drink stopped
+ * the night - and the only thing that ever unstuck it lived in auto mode.
+ */
+describe("the clock on placing a wager", () => {
+  const field = [player("a", 1000), player("b", 600)];
+  const atRoundEnd = (): GameState => ({
+    ...seated(field),
+    phase: "roundEnd" as const,
+  });
+
+  it("starts when Final's wagers are asked for", () => {
+    const state = run(atRoundEnd(), { type: "startFinal", at: 7_000 });
+    expect(state.wagerDueAt).toBe(7_000 + FINAL_WAGER_MS);
+  });
+
+  it("starts when a Daily Double's buy-in closes", () => {
+    const state = run(
+      seated(field, buildGame({ dailyDoubleAt: "c0q0" })),
+      { type: "pickClue", clueId: "r0c0q0", at: 1_000 },
+      { type: "openBuzzersNow", at: 1_000 },
+      { type: "closeBuyIn", at: 3_000 },
+    );
+    expect(state.phase).toBe("dailyDoubleWager");
+    expect(state.wagerDueAt).toBe(3_000 + DAILY_DOUBLE_WAGER_MS);
+  });
+
+  /* Arrival only - a fresh window every time somebody else wagered would mean
+     the clock never ran out on the one player everybody is waiting for. */
+  it("does not restart when somebody else wagers", () => {
+    const state = run(
+      atRoundEnd(),
+      { type: "startFinal", at: 7_000 },
+      { type: "submitWager", playerId: "a", amount: 100, at: 9_000 },
+    );
+    expect(state.wagerDueAt).toBe(7_000 + FINAL_WAGER_MS);
+  });
+
+  it("bets the minimum for whoever ran it out, and nobody else", () => {
+    const state = run(
+      atRoundEnd(),
+      { type: "startFinal", at: 0 },
+      { type: "submitWager", playerId: "a", amount: 750 },
+      { type: "wagerWindowExpired", at: FINAL_WAGER_MS },
+    );
+    expect(state.wagers).toEqual({ a: 750, b: 0 });
+  });
+
+  it("bets a Daily Double's floor rather than nothing", () => {
+    const state = run(
+      seated(field, buildGame({ dailyDoubleAt: "c0q0" })),
+      { type: "pickClue", clueId: "r0c0q0", at: 0 },
+      { type: "openBuzzersNow", at: 0 },
+      { type: "closeBuyIn", at: 0 },
+      { type: "wagerWindowExpired", at: DAILY_DOUBLE_WAGER_MS },
+    );
+    // The picker was seeded into the field, and $5 is the legal floor.
+    expect(Object.values(state.wagers)).toEqual([5]);
+  });
+
+  it("is off again the moment the round leaves the wagers", () => {
+    const state = run(
+      atRoundEnd(),
+      { type: "startFinal", at: 0 },
+      { type: "submitWager", playerId: "a", amount: 1 },
+      { type: "submitWager", playerId: "b", amount: 1 },
+      { type: "revealWrittenClue", at: 500 },
+    );
+    expect(state.wagerDueAt).toBeNull();
+  });
+});
+
+// --- The queue behind whoever is answering ----------------------------------
+
+/**
+ * The winner is decided in the first 150ms and nothing can take the clue off
+ * them. Everyone else's press still counts: it joins the line the clue falls to
+ * if they miss. Before this, presses after the grace window were discarded, so
+ * the queue was almost always one player long - which killed the miss-handoff
+ * the queue exists for, and left the board's race strip showing a single name.
+ */
+describe("ringing in behind somebody who is already answering", () => {
+  const field = [player("a", 0), player("b", 0), player("c", 0)];
+
+  const live = () =>
+    run(
+      seated(field),
+      { type: "pickClue", clueId: "r0c0q0" },
+      ...OPEN_BUZZERS,
+      { type: "buzz", playerId: "a", offsetMs: 120 },
+      { type: "resolveBuzz" },
+    );
+
+  it("keeps taking presses after the winner is settled", () => {
+    const state = reduce(live(), {
+      type: "buzz",
+      playerId: "b",
+      offsetMs: 900,
+    });
+    expect(state.buzzQueue.map((entry) => entry.playerId)).toEqual(["a", "b"]);
+    // And it must not disturb who is on the hook.
+    expect(state.answeringPlayerId).toBe("a");
+  });
+
+  it("hands a missed clue to the player who queued up late", () => {
+    const state = run(
+      live(),
+      { type: "buzz", playerId: "b", offsetMs: 900 },
+      { type: "judge", correct: false },
+    );
+    expect(state.answeringPlayerId).toBe("b");
+    expect(state.buzzersOpen).toBe(false);
+  });
+
+  it("refuses a second press from somebody already in the queue", () => {
+    const once = reduce(live(), {
+      type: "buzz",
+      playerId: "b",
+      offsetMs: 900,
+    });
+    expect(reduce(once, { type: "buzz", playerId: "b", offsetMs: 1_200 })).toBe(
+      once,
+    );
+  });
+
+  it("refuses a press from somebody already locked out", () => {
+    const locked = run(
+      live(),
+      { type: "judge", correct: false },
+      { type: "resolveBuzz" },
+    );
+    expect(locked.lockedOutPlayerIds).toContain("a");
+    expect(reduce(locked, { type: "buzz", playerId: "a", offsetMs: 2_000 })).toBe(
+      locked,
+    );
+  });
+
+  it("stops once the answer is up", () => {
+    const done = run(live(), { type: "revealAnswer" });
+    expect(reduce(done, { type: "buzz", playerId: "c", offsetMs: 2_000 })).toBe(
+      done,
+    );
+  });
+});
+
+/**
+ * Every way a player can end up holding the board, and the clock they get.
+ *
+ * Written out per path deliberately. `armPickClock` stamps the deadline from
+ * the action's `at`, so a transition dispatched without one lands the clock in
+ * 1970 - already expired - and the board rolls on the instant it arrives. That
+ * has happened once already, and it is invisible except as "the pick timer is
+ * not fifteen seconds".
+ */
+describe("fifteen seconds to choose, however the board arrives", () => {
+  const field = [player("a", 0), player("b", 0)];
+
+  it("after a correct answer", () => {
+    const state = run(
+      seated(field),
+      { type: "pickClue", clueId: "r0c0q0" },
+      ...OPEN_BUZZERS,
+      { type: "buzz", playerId: "a", offsetMs: 100 },
+      { type: "resolveBuzz" },
+      { type: "judge", correct: true },
+      { type: "backToBoard", at: 60_000 },
+    );
+    expect(state.phase).toBe("board");
+    expect(state.pickDueAt).toBe(60_000 + PICK_WINDOW_MS);
+  });
+
+  it("after the board is rolled on for running the clock out", () => {
+    const rolled = run(
+      seated(field),
+      { type: "backToBoard", nextPickerId: "a", at: 10_000 },
+      { type: "passPick", nextPickerId: "b", at: 25_000 },
+    );
+    expect(rolled.controlPlayerId).toBe("b");
+    expect(rolled.pickDueAt).toBe(25_000 + PICK_WINDOW_MS);
+  });
+
+  it("after a Daily Double hands the board back in one step", () => {
+    const state = run(
+      seated(field, buildGame({ dailyDoubleAt: "c0q0" })),
+      { type: "pickClue", clueId: "r0c0q0", at: 0 },
+      { type: "openBuzzersNow", at: 0 },
+      { type: "closeBuyIn", at: 0 },
+      { type: "wagerWindowExpired", at: 1_000 },
+      { type: "revealWrittenClue", at: 2_000 },
+      { type: "startWriting", at: 3_000 },
+      { type: "submitWrittenResponse", playerId: "a", response: "x" },
+      { type: "judgeWritten", correct: true },
+      { type: "finishWrittenReveal", at: 90_000 },
+    );
+    expect(state.phase).toBe("board");
+    expect(state.pickDueAt).toBe(90_000 + PICK_WINDOW_MS);
+  });
+
+  /* The opening pick of a round is the host's, and hurrying a host is not what
+     this clock is for. */
+  it("but not while nobody holds it", () => {
+    const state = seated(field);
+    expect(state.controlPlayerId).toBeNull();
+    expect(state.pickDueAt).toBeNull();
+  });
+
+  it("and it stops the moment a square is chosen", () => {
+    const state = run(
+      seated(field),
+      { type: "backToBoard", nextPickerId: "a", at: 10_000 },
+      { type: "pickClue", clueId: "r0c0q0", at: 12_000 },
+    );
+    expect(state.pickDueAt).toBeNull();
   });
 });

@@ -339,6 +339,10 @@ describe("the Final response", () => {
     room.drive(simulation, { type: "startFinal" });
     vi.advanceTimersByTime(4_000);
     room.drive(simulation, { type: "revealWrittenClue" });
+    // The clue goes up with no clock while the host reads it out; the bots do
+    // not write until the writing window actually opens, exactly as a phone
+    // does not.
+    room.drive(simulation, { type: "startWriting", at: Date.now() });
     return { room, simulation };
   }
 

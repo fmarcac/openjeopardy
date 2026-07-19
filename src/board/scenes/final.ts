@@ -100,17 +100,32 @@ export function renderWritten(
       middle.append(
         h("img", { class: "clue__media", src: written.image, alt: "" }),
       );
-    middle.append(
-      h("div", { class: "clue__text", text: written.text ?? "" }),
-      renderFinalClock(view, context),
-      chips(
-        view,
-        (player) => Boolean(player.hasResponded),
-        (player) =>
-          `${player.name} - ${player.hasResponded ? "locked in" : "writing"}`,
-        inField,
-      ),
-    );
+    middle.append(h("div", { class: "clue__text", text: written.text ?? "" }));
+
+    /*
+     * The host is reading it out and no clock is running yet.
+     *
+     * The room needs to be told that on purpose: a written round that puts a
+     * question on screen with no visible countdown looks like a game that has
+     * hung, and a bar that started draining under the host's voice was the
+     * thing this beat exists to stop.
+     */
+    if (view.finalDueAt === null) {
+      middle.append(
+        h("div", { class: "final__reading", text: "Slušajte pitanje" }),
+      );
+    } else {
+      middle.append(
+        renderFinalClock(view, context),
+        chips(
+          view,
+          (player) => Boolean(player.hasResponded),
+          (player) =>
+            `${player.name} - ${player.hasResponded ? "locked in" : "writing"}`,
+          inField,
+        ),
+      );
+    }
   } else {
     middle.append(renderReveal(view));
   }

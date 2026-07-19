@@ -34,12 +34,6 @@ export const AUTO_BEAT_MS = 5_000;
 export const AUTO_MISSED_MS = 8_000;
 /** Enough of a pause that a screen change is not instant, but no more. */
 export const AUTO_QUICK_MS = 2_000;
-/**
- * How long auto mode waits on a missing wager before betting the minimum for
- * whoever is holding everybody up. Generous, because being bet the least you
- * could have bet is a bad outcome - just a better one than a stalled night.
- */
-export const AUTO_WAGER_GRACE_MS = 45_000;
 
 /** Somebody rang in and was not subsequently ruled wrong. */
 function someoneGotIt(state: GameState): boolean {
@@ -109,8 +103,9 @@ export function nextAutoStep(state: GameState): AutoStep | null {
     case "dailyDoubleWager":
     case "finalWager": {
       const field = revealOrder(state);
-      // Still waiting on somebody. The room does not hurry a wager - see
-      // `room.ts`, which forces stragglers rather than stalling forever.
+      // Still waiting on somebody. The wager clock is what unsticks this, and
+      // it runs in both modes now - a room hosted by hand could otherwise wait
+      // on one distracted player forever.
       if (field.some((player) => state.wagers[player.id] === undefined))
         return null;
       return {
@@ -120,10 +115,15 @@ export function nextAutoStep(state: GameState): AutoStep | null {
     }
 
     /*
-     * Somebody is still writing. The reducer starts the reveal itself the
-     * moment the last response lands - that is not auto mode's job, it is true
-     * in both modes - so all that is left here is the case where the clock runs
-     * out on somebody, which `room.ts` handles off the deadline.
+     * The clue is up. Two different waits live here and both are somebody
+     * else's to end.
+     *
+     * Before the clock starts, the host is reading the question out, and only
+     * they know when they have finished the sentence - the same reason opening
+     * the buzzers is theirs. After it starts, the field is writing, and the
+     * reducer begins the reveal itself the moment the last response lands, in
+     * both modes. All that is left for a clock is somebody running out of time,
+     * which `room.ts` handles off the deadline.
      */
     case "dailyDoubleClue":
     case "finalClue":

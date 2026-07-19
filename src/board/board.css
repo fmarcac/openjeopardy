@@ -129,3 +129,69 @@
     transform: scale(1.06);
   }
 }
+
+/*
+ * The corner clock.
+ *
+ * One place on the screen that always answers "how long have we got?", from the
+ * lobby to the podium. Top right rather than anywhere else for a dull reason:
+ * the clue overlay is centred, the podiums own the bottom, and the round name
+ * sits top left - the top right corner is the only part of this screen nothing
+ * else has ever wanted.
+ *
+ * Above every scene, including the fixed full-screen overlays, and inert to the
+ * pointer so it can never eat a click on the board behind it.
+ */
+.corner-clock {
+  position: fixed;
+  top: clamp(0.6rem, 1.6vh, 1.6rem);
+  right: clamp(0.6rem, 1.6vw, 1.6rem);
+  z-index: 60;
+  pointer-events: none;
+  display: grid;
+  justify-items: center;
+  gap: 0.2rem;
+  min-width: clamp(5.5rem, 8vw, 9rem);
+  padding: clamp(0.4rem, 1vh, 0.8rem) clamp(0.6rem, 1.2vw, 1.2rem);
+  background: rgb(4 6 31 / 0.62);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.45);
+}
+
+.corner-clock__label {
+  font-family: var(--font-mono);
+  font-size: var(--board-label);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--parchment-dim);
+}
+
+.corner-clock__value {
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: clamp(2rem, 4.5vw, 4.5rem);
+  line-height: 0.9;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+  text-shadow: var(--shadow-hard);
+}
+
+.corner-clock__bar {
+  width: 100%;
+  height: 0.35rem;
+}
+
+/* The last few seconds, in the signal colour every other clock uses for them. */
+.corner-clock--urgent {
+  border-color: var(--signal);
+}
+
+.corner-clock--urgent .corner-clock__value {
+  color: var(--signal);
+  text-shadow: 0.055em 0.055em 0 var(--signal-dim);
+}
+
+.corner-clock--urgent .countdown__fill {
+  background: var(--signal);
+}

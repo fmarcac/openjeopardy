@@ -7,6 +7,7 @@ import {
   finalWagerBounds,
 } from "../../shared/rules.js";
 import type { ClientView } from "../../shared/views.js";
+import { isReadingWritten } from "../selectors.js";
 import {
   carryOn,
   actions,
@@ -181,6 +182,35 @@ export function renderWritten(cockpit: Cockpit): HTMLElement {
     h("div", { class: "clue-read", text: written.text ?? "" }),
     answerBox("Correct response", written.answer ?? ""),
   );
+
+  /*
+   * --- Reading it out ------------------------------------------------------
+   *
+   * The clue is on the board and nobody may write yet. This is the written
+   * round's "open the buzzers": the room has not heard the question, and
+   * starting a clock the instant it appears means reading aloud over a bar the
+   * room is already watching drain.
+   *
+   * The host owns it in auto mode too, for the same reason they own opening
+   * the buzzers - a timer scaled to the length of a clue is a guess at reading
+   * pace, and being wrong either talks over them or leaves everybody waiting.
+   */
+  if (isReadingWritten(view)) {
+    container.append(
+      eyebrow("Read it out"),
+      hint(
+        "Nobody can write until you start the clock. Take as long as the clue needs.",
+      ),
+      actions(
+        button({
+          text: "Start the clock",
+          primary: true,
+          onClick: () => act({ type: "startWriting" }),
+        }),
+      ),
+    );
+    return container;
+  }
 
   // --- Writing --------------------------------------------------------------
   if (view.phase === "finalClue" || view.phase === "dailyDoubleClue") {

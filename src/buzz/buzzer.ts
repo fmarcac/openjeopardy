@@ -114,13 +114,19 @@ function renderRace(view: ClientView, mode: Mode): HTMLElement | null {
         text: `${Math.round(mine.offsetMs)}ms`,
       }),
     ),
-    h("div", {
-      class: "race__gap",
-      text:
-        index === 0
-          ? "Fastest on the buzzer"
-          : `${Math.round(mine.deltaMs)}ms behind ${winner.name}`,
-    }),
+    // Nothing under the number when it is this player's turn. They are being
+    // looked at by a room and asked to say something out loud; a line telling
+    // them how they did on a buzzer they have already won is the last thing
+    // that screen needs.
+    mode === "won"
+      ? null
+      : h("div", {
+          class: "race__gap",
+          text:
+            index === 0
+              ? "Fastest on the buzzer"
+              : `${Math.round(mine.deltaMs)}ms behind ${winner.name}`,
+        }),
   );
 
   // When it is this player's turn, the screen has one job. The others' times
@@ -155,7 +161,10 @@ export function renderBuzzer(
   });
   const sub = h("span", {
     class: "buzzer__sub",
-    text: (mode === "standby" ? standbySub(view) : null) ?? copy.sub,
+    text:
+      mode === "queue" && beatenBy
+        ? `${beatenBy} is answering  -  ${copy.sub}`
+        : ((mode === "standby" ? standbySub(view) : null) ?? copy.sub),
   });
   // The draining bar lives on the button so the time left is where the thumb is.
   const meter = h("span", { class: "buzzer__meter" });

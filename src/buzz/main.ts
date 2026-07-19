@@ -43,6 +43,7 @@ import {
   waitingMessage,
 } from "./modes.js";
 import {
+  clearDrafts,
   renderFinalResponse,
   renderHeader,
   renderJoin,
@@ -185,6 +186,25 @@ function render(view: ClientView, context: RenderContext): Node {
   return frame;
 }
 
+/**
+ * Flash the whole screen on a ruling.
+ *
+ * Deliberately outside the render: it is not a state the phone is *in*, it is a
+ * moment that happened, and putting it in the view would mean a reconnecting
+ * phone replaying somebody's ruling from a minute ago. It also must not rebuild
+ * the buzzer - the player may already be holding it for the next clue.
+ */
+function flashRuling(correct: boolean): void {
+  const flash = h("div", {
+    class: `ruling-flash ruling-flash--${correct ? "correct" : "wrong"}`,
+  });
+  document.body.append(flash);
+  // Torn down by the animation itself rather than a timer, so a phone that
+  // backgrounds mid-flash does not come back to a screen still covered in red.
+  flash.addEventListener("animationend", () => flash.remove(), { once: true });
+  navigator.vibrate?.(correct ? 60 : [40, 60, 40]);
+}
+
 const phone = mountSurface({
   surface: "buzz",
   root,
@@ -193,8 +213,13 @@ const phone = mountSurface({
   placeholder: () =>
     h("div", { class: "join" }, h("div", { class: "status", text: "Connecting…" })),
   onView: (next, previous) => {
-    // A new clue clears the local "I already buzzed" flag.
-    if (next.clue?.id !== previous?.clue?.id) buzzSentForClue = null;
+    // A new clue clears the local "I already buzzed" flag, and whatever was
+    // half-typed for the last one - a draft that outlived its round would come
+    // back as somebody's answer to a question they have not been asked yet.
+    if (next.clue?.id !== previous?.clue?.id) {
+      buzzSentForClue = null;
+      clearDrafts();
+    }
     // Every count-in starts clean, matching what the room does. A clue that
     // reopens after a wrong answer is a fresh race, and a handicap that
     // followed a player into it would be being charged twice for one mistake.
@@ -210,7 +235,24 @@ const phone = mountSurface({
     // A phone in a pocket is a speaker nobody wants; only this player's own
     // outcomes make a sound. The room's audio comes from the board.
     const me = phone.view?.me;
-    if (me && event.kind === "lockout" && event.playerId === me.id)
-      audio.lockout();
+    if (!me) return;
+    if (event.kind === "lockout" && event.playerId === me.id) audio.lockout();
+    /*
+     * The ruling, in the hand of the player it was about.
+     *
+     * They have just said something out loud to a room and are looking at the
+     * host, not at a screen - so the answer to "was I right?" has to be
+     * readable from the corner of an eye. Green or red across the whole phone,
+     * for as long as it takes to register, and nothing to read.
+     *
+     * The signal colours, which is why they do not flip with the theme: a
+     * ruling is read in peripheral vision and must mean the same thing on a
+     * handset set to light as on one set to dark.
+     */
+    if (
+      (event.kind === "correct" || event.kind === "wrong") &&
+      event.playerId === me.id
+    )
+      flashRuling(event.kind === "correct");
   },
 });

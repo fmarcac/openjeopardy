@@ -189,6 +189,17 @@ export interface ClientView {
   readonly testMode: boolean;
   /** The room is pacing itself. Host only - it changes nothing for a player. */
   readonly autoMode?: boolean;
+  /**
+   * The dev server is running code older than what is on disk.
+   *
+   * Only Vite ever sets this, and only the cockpit is shown it. The game server
+   * is imported once when Vite boots and is *not* hot-reloaded, so editing a
+   * rule or a timer leaves the room quietly running the version from whenever
+   * the process started - which has already cost a whole evening of "that fix
+   * did not land" against code that was correct. A terminal warning nobody is
+   * looking at is not enough; the person is at the host screen.
+   */
+  readonly serverStale?: boolean;
   readonly players: readonly PlayerView[];
   readonly board: BoardView | null;
   readonly clue: ClueView | null;
@@ -205,6 +216,8 @@ export interface ClientView {
   readonly answerDueAt: number | null;
   /** When whoever holds the board runs out of time to choose. */
   readonly pickDueAt: number | null;
+  /** When the field runs out of time to wager and is bet the minimum. */
+  readonly wagerDueAt: number | null;
   /** The Final Jeopardy! think clock. Advisory - nothing is scored on it. */
   readonly finalDueAt: number | null;
   /**
@@ -551,10 +564,21 @@ function projectMe(
       (state.phase === "dailyDoubleBuzz" &&
         state.buzzersOpen &&
         !state.writtenField.includes(player.id)) ||
+      /*
+       * On an ordinary clue the buzzer stays live while somebody else answers.
+       *
+       * Pressing then does not steal the clue - the winner was decided in the
+       * first 150ms and nothing can take it off them - it puts you in the queue
+       * the clue falls to if they miss. Before this, a press after the winner
+       * was picked was thrown away, which made every miss reopen the buzzers
+       * from scratch and left the board's race strip showing a single name.
+       */
       (state.phase === "clue" &&
-        state.buzzersOpen &&
-        state.answeringPlayerId === null &&
-        !state.lockedOutPlayerIds.includes(player.id)),
+        (state.buzzersOpen || state.answeringPlayerId !== null) &&
+        !state.answerRevealed &&
+        state.answeringPlayerId !== player.id &&
+        !state.lockedOutPlayerIds.includes(player.id) &&
+        !state.buzzQueue.some((entry) => entry.playerId === player.id)),
     isAnswering: state.answeringPlayerId === player.id,
     lockedOut: state.lockedOutPlayerIds.includes(player.id),
     hasControl: state.controlPlayerId === player.id,
@@ -592,6 +616,8 @@ export interface ProjectionExtras {
   readonly testMode?: boolean;
   /** The room is pacing itself, so the host is not asked to press Continue. */
   readonly autoMode?: boolean;
+  /** Vite noticed server-side source change under a running room. Dev only. */
+  readonly serverStale?: boolean;
   /** When its next step fires, so the host can see whether to wait. */
   readonly autoDueAt?: number | null;
 }
@@ -612,6 +638,7 @@ export function project(
     botIds,
     testMode = false,
     autoMode = false,
+    serverStale = false,
     autoDueAt = null,
   } = extras;
 
@@ -629,7 +656,7 @@ export function project(
     roundCount: state.game?.rounds.length ?? 0,
     categoryRevealIndex: state.categoryRevealIndex,
     testMode,
-    ...(surface === "host" ? { autoMode, autoDueAt } : {}),
+    ...(surface === "host" ? { autoMode, autoDueAt, serverStale } : {}),
     players: state.players.map((player) =>
       projectPlayer(
         state,
@@ -651,6 +678,7 @@ export function project(
     buzzClosesAt: state.buzzClosesAt,
     answerDueAt: state.answerDueAt,
     pickDueAt: state.pickDueAt,
+    wagerDueAt: state.wagerDueAt,
     finalDueAt: state.finalDueAt,
     buzzRace: buzzRace(state),
     written: projectWritten(state, surface),

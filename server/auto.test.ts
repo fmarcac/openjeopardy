@@ -211,6 +211,7 @@ describe("auto mode through a written round", () => {
       { type: "submitWager", playerId: "a", amount: 100 },
       { type: "submitWager", playerId: "b", amount: 100 },
       { type: "revealWrittenClue", at: 0 },
+      { type: "startWriting", at: 0 },
       { type: "submitWrittenResponse", playerId: "a", response: "x" },
     );
     expect(nextAutoStep(state)).toBeNull();
@@ -227,6 +228,7 @@ describe("auto mode through a written round", () => {
       { type: "submitWager", playerId: "a", amount: 100 },
       { type: "submitWager", playerId: "b", amount: 100 },
       { type: "revealWrittenClue", at: 0 },
+      { type: "startWriting", at: 0 },
       { type: "submitWrittenResponse", playerId: "a", response: "x" },
       { type: "submitWrittenResponse", playerId: "b", response: "y" },
     );
@@ -241,6 +243,7 @@ describe("auto mode through a written round", () => {
       { type: "submitWager", playerId: "a", amount: 100 },
       { type: "submitWager", playerId: "b", amount: 100 },
       { type: "revealWrittenClue", at: 0 },
+      { type: "startWriting", at: 0 },
       { type: "beginWrittenReveal" },
     );
     expect(nextAutoStep(state)).toBeNull();
@@ -257,6 +260,7 @@ describe("auto mode through a written round", () => {
       { type: "submitWager", playerId: "a", amount: 100 },
       { type: "submitWager", playerId: "b", amount: 100 },
       { type: "revealWrittenClue", at: 0 },
+      { type: "startWriting", at: 0 },
       { type: "beginWrittenReveal" },
       { type: "judgeWritten", correct: true },
       { type: "judgeWritten", correct: false },

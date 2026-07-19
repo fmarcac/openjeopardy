@@ -288,3 +288,45 @@
     font-size: var(--text-md);
   }
 }
+
+/*
+ * The ruling, across the whole phone.
+ *
+ * The player has just answered out loud and is looking at the host rather than
+ * at their hand, so this has to land in peripheral vision with nothing to read.
+ * It covers everything and takes no pointer events: the buzzer underneath may
+ * already be live again for the next clue, and a flash must never eat a press.
+ *
+ * Signal colours, and so constant across themes - green and red are read
+ * without being looked at, and must not depend on a palette.
+ */
+.ruling-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+  animation: ruling-flash 900ms var(--ease-out) forwards;
+}
+
+.ruling-flash--correct {
+  background: radial-gradient(circle at 50% 45%, #21c97a, #0d7a46);
+}
+
+.ruling-flash--wrong {
+  background: radial-gradient(circle at 50% 45%, #ff3d3d, #8f1414);
+}
+
+@keyframes ruling-flash {
+  0% {
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.92;
+  }
+  55% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+  }
+}

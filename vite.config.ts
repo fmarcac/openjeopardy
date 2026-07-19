@@ -20,7 +20,40 @@ function gameServer(): PluginOption {
     name: "jep-game-server",
     configureServer(server) {
       server.middlewares.use(rewritePrettyUrls);
-      if (server.httpServer) attachGameServer(server.httpServer, PORT);
+      const room = server.httpServer
+        ? attachGameServer(server.httpServer, PORT)
+        : null;
+
+      /*
+       * Say so, loudly, when the room stops matching the source.
+       *
+       * Vite hot-reloads the three browser surfaces. It does not - and cannot -
+       * reload this: the game server is imported when the config is first read
+       * and lives for the life of the process. So editing a rule, a timing
+       * constant or a message name leaves every phone on the new code and the
+       * room on whatever was on disk when `npm run dev` started.
+       *
+       * That failure is silent and it is vicious. It presents as fixes that
+       * "did not land", and it has already cost an evening of debugging code
+       * that was correct: a renamed client message the old server did not
+       * recognise, so "Lock it in" simply did nothing.
+       *
+       * The terminal gets a banner, and so does the cockpit - because the
+       * person is at the host screen, not watching a scrollback.
+       */
+      server.watcher.on("change", (file) => {
+        const path = file.replaceAll("\\", "/");
+        const serverSide =
+          path.includes("/server/") || path.includes("/src/shared/");
+        if (!serverSide) return;
+        room?.markStale();
+        console.log(
+          `\n  \x1b[41m\x1b[97m STALE \x1b[0m server code changed: \x1b[1m${path.split("/").slice(-2).join("/")}\x1b[0m`,
+        );
+        console.log(
+          `  The browser has it; \x1b[1mthe room does not\x1b[0m. Restart to pick it up.\n`,
+        );
+      });
 
       server.httpServer?.once("listening", () => {
         setTimeout(() => {

@@ -17,7 +17,7 @@ import {
   reloadBank,
   startGame as openLedgerGame,
 } from "./bank-store.js";
-import { AUTO_QUICK_MS, AUTO_WAGER_GRACE_MS, nextAutoStep } from "./auto.js";
+import { AUTO_QUICK_MS, nextAutoStep } from "./auto.js";
 import { makePlayerId, makeRoomCode } from "./ids.js";
 import { Simulation, type SimulationRoom } from "./simulation.js";
 import {
@@ -27,7 +27,6 @@ import {
   reduce,
   EARLY_PRESS_SLOP_MS,
   NO_EARLY_PRESSES,
-  revealOrder,
   type Action,
   type EarlyPressTally,
   type GameState,
@@ -63,8 +62,8 @@ type TimerName =
   | "pickWarning"
   /** Auto mode's own beat: the next thing the room does to itself. */
   | "auto"
-  /** Auto mode's backstop against a player who never wagers. */
-  | "wagerDeadline";
+  /** The field running out of time to wager, in both modes. */
+  | "wager";
 
 export class Room {
   readonly code = makeRoomCode();
@@ -113,6 +112,20 @@ export class Room {
   private autoMode = false;
   /** When auto mode's next step fires, so the host can watch it come. */
   private autoDueAt: number | null = null;
+  /**
+   * The dev server has been told its own code changed underneath it.
+   *
+   * Vite hot-reloads the three browser surfaces but *not* this file: the game
+   * server is imported once, when the config is first read, and then never
+   * again. So a rule edited mid-session is live on every phone and absent from
+   * the room, which looks exactly like a fix that did not work - and cost a
+   * whole evening of chasing correct code before anybody thought to check the
+   * process start time.
+   *
+   * Set by the Vite plugin only. In a built game (`npm run game`) the process
+   * is the build, so this can never be true.
+   */
+  private stale = false;
 
   constructor(private joinUrl: string) {}
 
@@ -183,6 +196,16 @@ export class Room {
 
   setJoinUrl(url: string): void {
     this.joinUrl = url;
+  }
+
+  /**
+   * Vite noticed that server-side code changed on disk. Say so on the cockpit,
+   * where somebody is actually looking, rather than only in a terminal.
+   */
+  markStale(): void {
+    if (this.stale) return;
+    this.stale = true;
+    this.broadcastState();
   }
 
   // --- Connection lifecycle -------------------------------------------------
@@ -563,6 +586,12 @@ export class Room {
         this.dispatch({ type: "revealWrittenClue", at: Date.now() });
         return;
 
+      // The host has finished reading the clue out. This is the written round's
+      // "open the buzzers", and it is theirs in both modes for the same reason.
+      case "startWriting":
+        this.dispatch({ type: "startWriting", at: Date.now() });
+        return;
+
       case "resetGame":
         this.clearTimers();
         // The bots stay seated, but they forget last match's wagers.
@@ -654,11 +683,8 @@ export class Room {
    */
   private scheduleAuto(): void {
     this.clearTimer("auto");
-    this.clearTimer("wagerDeadline");
     this.autoDueAt = null;
     if (!this.autoMode) return;
-
-    this.armWagerDeadline();
 
     const step = nextAutoStep(this.state);
     if (!step) return;
@@ -677,30 +703,6 @@ export class Room {
       // Through the same door the host's own click comes in by, so a step
       // gets the timer clearing and the ledger writes a click would have.
       this.handleHostAction(null, step.action as HostAction);
-    });
-  }
-
-  /**
-   * A written round cannot start until every wager is in, which in auto mode
-   * means one player looking at their phone can stop the night. After a while
-   * the room wagers the minimum for anybody who has not, and moves on. Being
-   * bet the least you could have bet is a worse outcome than not playing, so
-   * this is never the *quiet* option - it just is not a deadlock.
-   */
-  private armWagerDeadline(): void {
-    const phase = this.state.phase;
-    if (phase !== "dailyDoubleWager" && phase !== "finalWager") return;
-
-    this.setTimer("wagerDeadline", AUTO_WAGER_GRACE_MS, () => {
-      for (const player of revealOrder(this.state)) {
-        if (this.state.wagers[player.id] !== undefined) continue;
-        this.dispatch({
-          type: "submitWager",
-          playerId: player.id,
-          amount: 0,
-          at: Date.now(),
-        });
-      }
     });
   }
 
@@ -746,10 +748,19 @@ export class Room {
   private registerBuzz(playerId: string, pressedAt: number): void {
     const now = Date.now();
 
-    // Until the buzzers are live, the button is simply inert here: no cue, no
-    // sound, no reducer traffic. What an early press *does* cost is handled by
-    // `registerEarlyPress`, and only during the count-in.
-    if (!this.state.buzzersOpen) return;
+    /*
+     * Until the buzzers are live, the button is simply inert here: no cue, no
+     * sound, no reducer traffic. What an early press *does* cost is handled by
+     * `registerEarlyPress`, and only during the count-in.
+     *
+     * Once they *have* been live, a press still counts even though the winner
+     * is already decided - it joins the back of the queue, which is what the
+     * clue falls to if the player on the hook misses. The reducer is what
+     * decides whether it is allowed; this only refuses presses on a clue whose
+     * buzzers never opened at all.
+     */
+    if (!this.state.buzzersOpen && this.state.answeringPlayerId === null)
+      return;
 
     // Clamp the client's claimed press time into the window that has actually
     // elapsed, so a clock-skewed (or dishonest) phone can't buzz in the past.
@@ -791,7 +802,21 @@ export class Room {
 
   private dispatch(action: Action): void {
     const before = this.state;
-    const next = reduce(before, action);
+    /*
+     * Every action carries the server's clock, whether it asked for one or not.
+     *
+     * The reducer defaults `at` to 0, which for a deadline means 1970 - a clock
+     * that has already expired the instant it is set. That has now cost two
+     * bugs (the pick clock firing immediately, then the wager clock about to do
+     * the same), both from one call site forgetting to stamp. Stamping here
+     * instead means it cannot be forgotten: this is the only door into the
+     * reducer, and tests still pass their own `at` for determinism.
+     */
+    const stamped =
+      (action as { at?: number }).at === undefined
+        ? ({ ...action, at: Date.now() } as Action)
+        : action;
+    const next = reduce(before, stamped);
     if (next === before) return;
     this.state = next;
     this.afterTransition(before, next);
@@ -827,6 +852,25 @@ export class Room {
           "pickWarning",
           Math.max(0, left - PICK_WARNING_MS),
           () => this.broadcastEvent({ kind: "pickWarning" }),
+        );
+      }
+    }
+
+    /*
+     * The wager clock.
+     *
+     * A written round cannot start until every wager is in, so one player
+     * looking at their drink used to stop the night - and the only thing that
+     * ever unstuck it was a 45-second rescue that existed in auto mode alone,
+     * which meant a manually-hosted room could deadlock outright. This is the
+     * same idea made visible and made universal: everybody watches the same
+     * clock, and running it out bets you the minimum.
+     */
+    if (before.wagerDueAt !== after.wagerDueAt) {
+      this.clearTimer("wager");
+      if (after.wagerDueAt !== null) {
+        this.setTimer("wager", Math.max(0, after.wagerDueAt - Date.now()), () =>
+          this.dispatch({ type: "wagerWindowExpired", at: Date.now() }),
         );
       }
     }
@@ -1008,6 +1052,7 @@ export class Room {
           : {}),
         autoMode: this.autoMode,
         autoDueAt: this.autoDueAt,
+        serverStale: this.stale,
       }),
     });
   }
