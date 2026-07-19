@@ -541,3 +541,40 @@ describe("the host board picker", () => {
     expect(picker!.querySelectorAll(":scope > *")).toHaveLength(36);
   });
 });
+
+/**
+ * Sound on the board.
+ *
+ * The board spends game night on a television that nobody clicks, and a browser
+ * will not let a page play audio until somebody has interacted with *that*
+ * page. So an entire evening ran in silence with nothing on screen explaining
+ * why. The board has to notice it is mute and ask.
+ */
+describe("the board asking for sound", () => {
+  it("asks until a gesture actually produces a running context", async () => {
+    // AudioContext is stubbed to undefined in these tests, so unlock can never
+    // succeed - which is exactly the "browser said no" case.
+    await import("../board/main.js");
+    const socket = sockets[0]!;
+    socket.emit("open");
+    socket.deliver({
+      type: "welcome",
+      surface: "board",
+      playerId: null,
+      joinUrl: "http://test.local/buzz",
+      roomCode: "TEST",
+    });
+    socket.deliver({ type: "state", view: viewFor("board", null) });
+
+    expect(document.querySelector(".sound-prompt")).not.toBeNull();
+
+    // A gesture the browser declines must leave the prompt up, not hide it.
+    window.dispatchEvent(new window.Event("pointerdown"));
+    await Promise.resolve();
+    socket.deliver({
+      type: "state",
+      view: viewFor("board", null, (s) => ({ ...s, phase: "board" })),
+    });
+    expect(document.querySelector(".sound-prompt")).not.toBeNull();
+  });
+});

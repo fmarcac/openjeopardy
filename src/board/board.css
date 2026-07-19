@@ -84,3 +84,48 @@
     min-width: 7rem;
   }
 }
+
+/*
+ * "Click for sound".
+ *
+ * A browser will not let a page play audio until somebody has interacted with
+ * it, and this screen is a television nobody touches - so without asking, the
+ * board runs an entire game night in silence and never says why. It sits in the
+ * corner, gold on ink, and goes the instant a gesture lands.
+ */
+.sound-prompt {
+  position: fixed;
+  top: var(--gap);
+  left: var(--gap);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5em 1em;
+  font-family: var(--font-mono);
+  font-size: clamp(0.7rem, 1.1vw, 1rem);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--gold);
+  border-radius: 2px;
+  box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.45);
+  animation: sound-nudge 2.4s ease-in-out infinite;
+}
+
+.sound-prompt__icon {
+  font-size: 1.3em;
+  line-height: 1;
+}
+
+/* A slow pulse - present enough to notice, quiet enough to ignore mid-clue. */
+@keyframes sound-nudge {
+  0%,
+  70%,
+  100% {
+    transform: scale(1);
+  }
+  80% {
+    transform: scale(1.06);
+  }
+}

@@ -50,9 +50,27 @@ applyTheme("dark");
 let qrDataUrl = "";
 let offline = false;
 
-// Audio needs a gesture. Any key or click on the board machine will do.
-for (const type of ["keydown", "pointerdown"] as const) {
-  window.addEventListener(type, () => audio.unlock(), { once: true });
+/**
+ * Sound needs a gesture, and this screen is the one nobody touches.
+ *
+ * A browser will not let a page play audio until somebody has interacted with
+ * that page. The board lives on a television while the host works from a
+ * laptop, so in an ordinary game night nothing ever clicks it - and every cue,
+ * every sting and the whole think music simply never played, with nothing on
+ * screen to say why.
+ *
+ * So it asks. The prompt stays up until a gesture has actually produced a
+ * running audio context - not merely been received, because a gesture the
+ * browser declines has to be followed by another one.
+ */
+let soundReady = false;
+
+async function enableSound(): Promise<void> {
+  if (soundReady) return;
+  if (await audio.unlock()) {
+    soundReady = true;
+    board.refresh();
+  }
 }
 
 /**
@@ -98,6 +116,16 @@ function render(view: ClientView, context: RenderContext): Node {
 
   if (offline)
     frame.append(h("div", { class: "offline", text: "Reconnecting…" }));
+  // Unmissable, because a silent game night is worse than a banner.
+  if (!soundReady)
+    frame.append(
+      h(
+        "div",
+        { class: "sound-prompt" },
+        h("div", { class: "sound-prompt__icon", text: "🔊" }),
+        h("div", { class: "sound-prompt__text", text: "Kliknite za zvuk" }),
+      ),
+    );
   // So a room full of bots is never mistaken for a room full of people.
   if (view.testMode)
     frame.append(h("div", { class: "test-badge", text: "Test mode" }));
@@ -144,7 +172,7 @@ const board = mountSurface({
   surface: "board",
   root,
   signature: (view) =>
-    `${viewSignature(view)}|${offline}|${qrDataUrl.length}`,
+    `${viewSignature(view)}|${offline}|${qrDataUrl.length}|${soundReady}`,
   render,
   // Music follows the state, not the events - see `music.ts`.
   onView: (view) => syncMusic(view),
@@ -164,6 +192,13 @@ const board = mountSurface({
   },
   onEvent: (event) => CUES[event.kind](),
 });
+
+// Registered after the mount, like every other listener here: `enableSound`
+// calls `board.refresh()`, and nothing may reach that binding before it exists.
+// Deliberately not `once` - until it works, every interaction is another chance.
+for (const type of ["pointerdown", "keydown", "touchstart"] as const) {
+  window.addEventListener(type, () => void enableSound());
+}
 
 /** Players seated at this keyboard buzz with their assigned key. */
 window.addEventListener("keydown", (event) => {

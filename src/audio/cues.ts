@@ -89,22 +89,41 @@ export class AudioEngine {
    * Browsers require a user gesture before audio will play. The host clicking
    * "Start the game" is that gesture; every surface calls this on first input.
    */
-  unlock(): void {
+  async unlock(): Promise<boolean> {
     if (!this.context) {
       const Ctor =
         window.AudioContext ??
         (window as unknown as { webkitAudioContext: typeof AudioContext })
           .webkitAudioContext;
-      if (!Ctor) return;
+      if (!Ctor) return false;
       this.context = new Ctor();
       this.master = this.context.createGain();
       this.master.gain.value = 0.55;
       this.master.connect(this.context.destination);
     }
-    void this.context.resume();
+
+    try {
+      await this.context.resume();
+    } catch {
+      // Not a gesture the browser accepts. The caller keeps trying.
+      return false;
+    }
+
     // Decoding needs a context, and a context needs a gesture - so the
     // recordings can only start loading from here.
     void this.samples.load();
+    return this.isReady();
+  }
+
+  /**
+   * Whether sound can actually be heard right now.
+   *
+   * A browser will not let a page make a noise until somebody has interacted
+   * with *that page*, and the board spends its life on a television nobody
+   * clicks - so it has to be able to notice it is mute and say so.
+   */
+  isReady(): boolean {
+    return this.context?.state === "running";
   }
 
   /** Whether the recordings are available, for anything that wants to say so. */
