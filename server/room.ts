@@ -275,6 +275,7 @@ export class Room {
             type: "submitWager",
             playerId: info.playerId,
             amount: message.amount,
+            at: Date.now(),
           });
         return;
 
@@ -393,6 +394,7 @@ export class Room {
           type: "submitWager",
           playerId: action.playerId,
           amount: action.amount,
+          at: Date.now(),
         });
         return;
 

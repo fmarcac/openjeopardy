@@ -131,7 +131,7 @@
  */
 .buzzer--open {
   color: var(--text-on-accent);
-  background-color: var(--accent-text);
+  background-color: var(--accent-bright);
   animation: go 620ms ease-out both;
 }
 
@@ -141,7 +141,7 @@
     transform: scale(1.04);
   }
   100% {
-    background-color: var(--accent-text);
+    background-color: var(--accent-bright);
     transform: none;
   }
 }
@@ -212,75 +212,113 @@
 }
 
 /*
- * The buzz race for this clue.
+ * How this player did on the buzz.
  *
- * Losing a buzz is the most frustrating thing that happens to a player, and
- * "nothing happened" is the worst available explanation. Forty milliseconds is
- * a reason, and it stays up through the answer so there is time to read it.
+ * A card, not a table. The first version laid a four-column grid of everyone's
+ * reaction times over the button with a gradient behind it - unreadable on a
+ * phone, and fighting the one rule this screen has, which is that the button is
+ * the whole screen.
+ *
+ * So it is sized and placed as a caption on the button: inset from the edges,
+ * sitting clear of the draining meter, on its own solid scrim so it stays
+ * legible against every one of the eight button colours in both themes. The
+ * scrim is fixed dark rather than themed for exactly that reason - it has to
+ * work on gold, on green, on navy and on paper.
  */
 .race {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  left: 0.6rem;
+  right: 0.6rem;
+  /* Clear of the meter, which owns the very bottom of the button. */
+  bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
   z-index: 2;
   display: grid;
-  gap: 1px;
-  padding: 0.5rem 0.6rem calc(0.9rem + env(safe-area-inset-bottom, 0px));
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  background: linear-gradient(180deg, rgb(0 0 0 / 0), rgb(0 0 0 / 0.55) 35%);
-  color: rgb(255 255 255 / 0.82);
+  gap: 0.15rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 0.6rem;
+  color: #f2ecdd;
+  background: rgb(4 6 31 / 0.82);
+  box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.35);
   pointer-events: none;
-  animation: race-in 320ms var(--ease-out) both;
+  animation: race-in 260ms var(--ease-out) both;
 }
 
 @keyframes race-in {
   from {
     opacity: 0;
-    transform: translateY(0.6rem);
+    transform: translateY(0.5rem);
   }
 }
 
-.race__row {
-  display: grid;
-  grid-template-columns: 1.2rem minmax(0, 1fr) auto auto;
+/* Their placing and their time, on one baseline. */
+.race__headline {
+  display: flex;
   align-items: baseline;
   gap: 0.5rem;
-  padding: 0.12rem 0.2rem;
-  border-radius: 2px;
-}
-
-/* Their own line, picked out of the list at a glance. */
-.race__row--me {
-  color: #fff;
-  font-weight: 600;
-  background: rgb(255 255 255 / 0.18);
 }
 
 .race__place {
-  opacity: 0.6;
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: 1.6rem;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--gold-bright);
 }
 
-.race__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.race--won .race__place {
+  color: var(--go);
 }
 
 .race__time {
+  font-family: var(--font-mono);
+  font-size: 1rem;
   font-variant-numeric: tabular-nums;
+  opacity: 0.9;
 }
 
+/* The part that actually matters: by how much, in words. */
 .race__gap {
-  min-width: 5ch;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  opacity: 0.72;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+  opacity: 0.78;
 }
 
-/* Somebody else got in. Their name fills the screen - no ambiguity about why
-   the button stopped working. */
+/* Everyone else, one quiet line. Fun at a party, never important. */
+.race__others {
+  margin-top: 0.15rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid rgb(255 255 255 / 0.14);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  line-height: 1.5;
+  opacity: 0.6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Sideways there is no room for a card over the button; keep it to one line. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .race {
+    padding: 0.4rem 0.7rem;
+    bottom: calc(0.9rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .race__place {
+    font-size: 1.15rem;
+  }
+
+  .race__others {
+    display: none;
+  }
+}
+
+/*
+ * Somebody else got in. Their name fills the screen - no ambiguity about why
+ * the button stopped working.
+ */
 .buzzer--beaten {
   color: var(--buzz-beaten-fg);
   background-color: var(--buzz-beaten-bg);

@@ -205,6 +205,24 @@ function buzzRace(state: GameState): BuzzRaceEntry[] {
 }
 
 /**
+ * Whose Final Jeopardy! response the host has already turned over.
+ *
+ * Responses are revealed one at a time, lowest score first, and each becomes
+ * public the moment it is shown - that *is* the reveal. Anyone further down the
+ * order stays hidden, because the tension of working up the field is the whole
+ * point of the round.
+ */
+function revealedFinalists(state: GameState): Set<string> {
+  if (state.phase !== "finalReveal" && state.phase !== "podium")
+    return new Set();
+  const order = finalRevealOrder(state);
+  // The spotlighted player counts as revealed - the board is showing them now.
+  const upTo =
+    state.phase === "podium" ? order.length : state.finalRevealCount + 1;
+  return new Set(order.slice(0, upTo).map((player) => player.id));
+}
+
+/**
  * Standing by score, 1 = leading, ties sharing a place.
  *
  * Competition ranking rather than dense: two players tied for first are both
@@ -235,6 +253,7 @@ function projectPlayer(
   places: Map<string, number>,
   includePrivate: boolean,
   isBot: boolean,
+  revealed: boolean,
 ): PlayerView {
   const base: PlayerView = {
     id: player.id,
@@ -266,6 +285,22 @@ function projectPlayer(
       hasWagered,
       hasResponded,
       isFinalist: isFinalEligible(player),
+      /*
+       * Once the host reveals a player, what they wrote becomes public - that
+       * *is* the reveal, and the board is where the room watches it happen.
+       *
+       * Without this the board rendered "-" for everybody: `finalResponse` was
+       * gated behind `includePrivate`, which only the host has, so the single
+       * moment the whole game builds to showed nothing at all.
+       */
+      ...(revealed
+        ? {
+            wager: state.wagers[player.id] ?? 0,
+            ...(state.finalResponses[player.id] !== undefined
+              ? { finalResponse: state.finalResponses[player.id] }
+              : {}),
+          }
+        : {}),
     };
   }
 
@@ -459,6 +494,7 @@ export function project(
 ): ClientView {
   const deltas = buzzDeltas(state);
   const places = ranks(state);
+  const revealed = revealedFinalists(state);
   const includePrivate = surface === "host";
   const { bank, botIds, testMode = false } = extras;
 
@@ -484,6 +520,9 @@ export function project(
         places,
         includePrivate,
         botIds?.has(player.id) ?? false,
+        // The reveal is a *board* moment. A phone has no use for what somebody
+        // else wrote, and the surface's rule is that it gets only what it needs.
+        surface === "board" && revealed.has(player.id),
       ),
     ),
     board: projectBoard(state, surface),

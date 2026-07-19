@@ -45,6 +45,49 @@ function meter(label: string, wide = false): {
 const setFill = (element: HTMLElement, progress: number) =>
   element.style.setProperty("--fill", String(progress));
 
+/**
+ * Who rang in, and how fast, on the clue screen itself.
+ *
+ * This has to live here rather than over the podiums. The clue is a fixed,
+ * full-screen overlay, so the lecterns underneath it are completely covered for
+ * the whole time buzzing is happening - the chips over the podiums render
+ * perfectly and nobody ever sees one. The room is looking at the clue, so the
+ * times belong on the clue.
+ *
+ * Fastest first, winner picked out. The margin is the story: `184ms` next to
+ * `219ms` is why the room shouts, and neither number means anything alone.
+ */
+function renderRace(view: ClientView): HTMLElement | null {
+  if (view.buzzRace.length === 0) return null;
+
+  const strip = h("div", { class: "race" });
+  view.buzzRace.forEach((entry, index) => {
+    const player = view.players.find((p) => p.id === entry.playerId);
+    strip.append(
+      h(
+        "div",
+        {
+          class: ["race__chip", index === 0 && "race__chip--won"],
+          style: player ? playerTint(player.colorIndex) : {},
+        },
+        h("span", { class: "race__name", text: entry.name }),
+        h("span", {
+          class: "race__time",
+          text: `${Math.round(entry.offsetMs)}ms`,
+        }),
+        index > 0
+          ? h("span", {
+              class: "race__gap",
+              text: `+${Math.round(entry.deltaMs)}`,
+            })
+          : null,
+      ),
+    );
+  });
+
+  return strip;
+}
+
 function renderFooter(
   view: ClientView,
   context: RenderContext,
@@ -143,7 +186,12 @@ export function renderClue(
       }),
     ),
     body,
-    renderFooter(view, context),
+    h(
+      "div",
+      { class: "clue__foot-stack" },
+      renderRace(view),
+      renderFooter(view, context),
+    ),
   );
 }
 

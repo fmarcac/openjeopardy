@@ -532,15 +532,53 @@ describe("Daily Double", () => {
     expect(state.phase).toBe("clueResolved");
   });
 
-  it("refuses a wager from anyone but the player who found it", () => {
-    let state = seated([player("a", 2000), player("b", 2000)], game);
+  /**
+   * Anyone may take the Daily Double, not only whoever held the board.
+   *
+   * The show gives it to the player who uncovered it, but that assumes the
+   * board knows who that was. Here control goes stale - the host picks on
+   * someone's behalf, or the last clue went unanswered - and a wager prompt
+   * stuck on the wrong phone stops the game dead.
+   */
+  it("accepts a wager from any player, and gives them the clue", () => {
+    let state = seated([player("a", 1000), player("b", 400)], game);
+    state = { ...state, controlPlayerId: "a" };
+    state = run(state, { type: "pickClue", clueId: "r0c0q3" });
+    expect(state.phase).toBe("dailyDoubleWager");
+
+    state = run(state, { type: "submitWager", playerId: "b", amount: 300 });
+    expect(state.phase).toBe("clue");
+    expect(state.answeringPlayerId).toBe("b");
+    expect(state.wagers["b"]).toBe(300);
+  });
+
+  /** The bounds follow whoever actually wagered, not whoever had the board. */
+  it("bounds the wager by the wagering player's own score", () => {
+    let state = seated([player("a", 8000), player("b", 100)], game);
+    state = { ...state, controlPlayerId: "a" };
     state = run(
       state,
       { type: "pickClue", clueId: "r0c0q3" },
-      { type: "submitWager", playerId: "b", amount: 500 },
+      { type: "submitWager", playerId: "b", amount: 9999 },
     );
-    expect(state.phase).toBe("dailyDoubleWager");
-    expect(state.wagers["b"]).toBeUndefined();
+    // b has $100, so the ceiling is the board maximum rather than a's score.
+    expect(state.wagers["b"]).toBe(1000);
+  });
+
+  /**
+   * Nobody rings in on a Daily Double, so `resolveBuzz` - which is what starts
+   * the answer clock on an ordinary clue - never runs. Without a clock set here
+   * the clue arrived reading 0.0s and the player had no idea how long they had.
+   */
+  it("starts the answer clock when the wager is locked in", () => {
+    let state = seated([player("a", 1000)], game);
+    state = { ...state, controlPlayerId: "a" };
+    state = run(
+      state,
+      { type: "pickClue", clueId: "r0c0q3" },
+      { type: "submitWager", playerId: "a", amount: 500, at: 7_000 },
+    );
+    expect(state.answerDueAt).toBe(7_000 + ANSWER_WINDOW_MS);
   });
 
   it("does not open the buzzers", () => {

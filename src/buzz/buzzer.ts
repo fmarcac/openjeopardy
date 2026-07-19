@@ -39,41 +39,72 @@ export function nudgeTooEarly(): void {
   buzzer.classList.add("buzzer--too-early");
 }
 
+const PLACE = ["1st", "2nd", "3rd"] as const;
+const place = (index: number) => PLACE[index] ?? `${index + 1}th`;
+
 /**
- * Where this player came in the race, and by how much.
+ * How this player did on the buzz, on their own phone.
  *
- * Losing a buzz is the most frustrating thing that happens to a player, and
- * "nothing happened" is the worst possible explanation for it. Forty
- * milliseconds is a reason. It stays on screen through the answer, so there is
- * time to actually read it.
+ * The first version of this was a four-column table of everybody's reaction
+ * times laid over the button. On a phone that is unreadable and it fights the
+ * one thing the screen is for - the button is the whole screen, and a data grid
+ * dumped on top of it belongs to a different design.
+ *
+ * So it answers one question instead: where did *you* come, and by how much.
+ * The gap is the part worth knowing - losing by 40ms is a completely different
+ * experience from losing by half a second, and "nothing happened" is the worst
+ * possible account of either. Everyone else's times are one quiet line
+ * underneath, because at a party they are fun, not important.
+ *
+ * Shown only to players who actually rang in. A leaderboard of other people's
+ * reflexes is noise on the phone of somebody who never pressed anything.
  */
-function renderRace(view: ClientView): HTMLElement | null {
+function renderRace(view: ClientView, mode: Mode): HTMLElement | null {
   const me = view.me;
-  if (!me || view.buzzRace.length === 0) return null;
+  if (!me) return null;
 
-  const list = h("div", { class: "race" });
-  view.buzzRace.forEach((entry, index) => {
-    const mine = entry.playerId === me.id;
-    list.append(
-      h(
-        "div",
-        { class: ["race__row", mine && "race__row--me"] },
-        h("span", { class: "race__place", text: `${index + 1}` }),
-        h("span", { class: "race__name", text: mine ? "You" : entry.name }),
-        h("span", {
-          class: "race__time",
-          text: `${Math.round(entry.offsetMs)}ms`,
-        }),
-        h("span", {
-          class: "race__gap",
-          // The winner's gap is the only one that isn't a gap.
-          text: index === 0 ? "won it" : `+${Math.round(entry.deltaMs)}ms`,
-        }),
-      ),
+  const index = view.buzzRace.findIndex((entry) => entry.playerId === me.id);
+  if (index === -1) return null;
+
+  const mine = view.buzzRace[index]!;
+  const winner = view.buzzRace[0]!;
+  const others = view.buzzRace.filter((entry) => entry.playerId !== me.id);
+
+  const card = h(
+    "div",
+    { class: ["race", index === 0 && "race--won"] },
+    h(
+      "div",
+      { class: "race__headline" },
+      h("span", { class: "race__place", text: place(index) }),
+      h("span", {
+        class: "race__time",
+        text: `${Math.round(mine.offsetMs)}ms`,
+      }),
+    ),
+    h("div", {
+      class: "race__gap",
+      text:
+        index === 0
+          ? "Fastest on the buzzer"
+          : `${Math.round(mine.deltaMs)}ms behind ${winner.name}`,
+    }),
+  );
+
+  // When it is this player's turn, the screen has one job. The others' times
+  // can wait - they are still on the board behind them.
+  if (mode !== "won" && others.length > 0) {
+    card.append(
+      h("div", {
+        class: "race__others",
+        text: others
+          .map((entry) => `${entry.name} ${Math.round(entry.offsetMs)}`)
+          .join("  ·  "),
+      }),
     );
-  });
+  }
 
-  return list;
+  return card;
 }
 
 export function renderBuzzer(
@@ -156,6 +187,6 @@ export function renderBuzzer(
     "div",
     { class: ["buzz-stage", mode === "won" && "buzz-stage--mine"] },
     button,
-    renderRace(view),
+    renderRace(view, mode),
   );
 }

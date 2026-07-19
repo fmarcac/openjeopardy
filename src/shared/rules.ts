@@ -269,7 +269,7 @@ export type Action =
   /** Jump straight to a live board, skipping the rest of the showcase. */
   | { type: "skipReveal" }
   | { type: "pickClue"; clueId: string }
-  | { type: "submitWager"; playerId: string; amount: number }
+  | { type: "submitWager"; playerId: string; amount: number; at?: number }
   // `at` is the server's clock at dispatch. It's passed in rather than read so
   // this file stays pure and the tests stay deterministic; it defaults to 0.
   | { type: "openBuzzers"; at?: number }
@@ -478,16 +478,38 @@ export function reduce(state: GameState, action: Action): GameState {
       if (!player) return state;
 
       if (state.phase === "dailyDoubleWager") {
-        if (state.answeringPlayerId !== action.playerId) return state;
         const round = currentRound(state);
         if (!round) return state;
+
+        /*
+         * Anyone may take the Daily Double, not only whoever held the board.
+         *
+         * The show gives it to the player who uncovered it, but that assumes
+         * the board knows who that was. Here control can be stale - the host
+         * picked on someone's behalf, or the previous clue went unanswered -
+         * and a wager prompt stuck on the wrong phone stops the game dead.
+         * Whoever wagers takes the clue, and the bounds are computed from
+         * *their* score.
+         */
         const { min, max } = dailyDoubleWagerBounds(
           player.score,
           round.topValue,
         );
+
+        /*
+         * The answer clock starts now, not when the buzzers would have opened.
+         *
+         * Nobody rings in on a Daily Double, so `resolveBuzz` - which is what
+         * sets `answerDueAt` on an ordinary clue - never runs. Without this the
+         * clue arrived with a clock reading 0.0s and the player had no idea how
+         * long they had. It begins the moment the wager is locked in, which is
+         * the moment they first see the question.
+         */
         return {
           ...state,
           phase: "clue",
+          answeringPlayerId: action.playerId,
+          answerDueAt: (action.at ?? 0) + ANSWER_WINDOW_MS,
           wagers: {
             ...state.wagers,
             [action.playerId]: clamp(Math.round(action.amount), min, max),

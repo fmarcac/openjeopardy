@@ -991,3 +991,81 @@ describe("the Final Jeopardy! clock", () => {
     }
   });
 });
+
+/**
+ * The Final Jeopardy! reveal.
+ *
+ * What a player wrote is private right up until the host turns it over, and
+ * public the instant they do - that *is* the reveal. It was gated behind the
+ * host-only projection, so the board rendered "-" for everybody during the one
+ * moment the whole game builds to.
+ */
+describe("what the board may see during the Final reveal", () => {
+  function finalState(revealCount: number, phase: "finalReveal" | "podium" | "finalClue" = "finalReveal"): GameState {
+    return {
+      ...initialState("TEST"),
+      phase,
+      players: [
+        { id: "low", name: "Low", score: 200, connected: true, kind: "phone", colorIndex: 0 },
+        { id: "mid", name: "Mid", score: 600, connected: true, kind: "phone", colorIndex: 1 },
+        { id: "top", name: "Top", score: 900, connected: true, kind: "phone", colorIndex: 2 },
+      ],
+      finalOrder: ["low", "mid", "top"],
+      wagers: { low: 200, mid: 300, top: 400 },
+      finalResponses: {
+        low: "Što je Madagaskar?",
+        mid: "Što je Borneo?",
+        top: "Što je Grenland?",
+      },
+      finalRevealCount: revealCount,
+    };
+  }
+
+  const boardPlayer = (state: GameState, id: string) =>
+    project(state, "board", null, "u").players.find((p) => p.id === id);
+
+  it("shows the board what the spotlighted player wrote", () => {
+    expect(boardPlayer(finalState(0), "low")?.finalResponse).toBe(
+      "Što je Madagaskar?",
+    );
+  });
+
+  it("keeps everyone further down the order hidden", () => {
+    const state = finalState(0);
+    expect(boardPlayer(state, "mid")?.finalResponse).toBeUndefined();
+    expect(boardPlayer(state, "top")?.finalResponse).toBeUndefined();
+  });
+
+  it("keeps a response public once it has been turned over", () => {
+    const state = finalState(1);
+    expect(boardPlayer(state, "low")?.finalResponse).toBe("Što je Madagaskar?");
+    expect(boardPlayer(state, "mid")?.finalResponse).toBe("Što je Borneo?");
+    expect(boardPlayer(state, "top")?.finalResponse).toBeUndefined();
+  });
+
+  it("shows the wager alongside, so the swing makes sense", () => {
+    expect(boardPlayer(finalState(0), "low")?.wager).toBe(200);
+  });
+
+  it("shows everybody once the game is over", () => {
+    const state = finalState(3, "podium");
+    for (const id of ["low", "mid", "top"])
+      expect(boardPlayer(state, id)?.finalResponse).toBeDefined();
+  });
+
+  /** Before the reveal begins, nothing is public - not even to the board. */
+  it("reveals nothing while responses are still being written", () => {
+    const state = finalState(0, "finalClue");
+    for (const id of ["low", "mid", "top"])
+      expect(boardPlayer(state, id)?.finalResponse).toBeUndefined();
+  });
+
+  /** A phone still learns nothing about anybody else, reveal or not. */
+  it("never hands a phone another player's response", () => {
+    const state = finalState(3, "podium");
+    const others = project(state, "buzz", "low", "u").players.filter(
+      (p) => p.id !== "low",
+    );
+    for (const player of others) expect(player.finalResponse).toBeUndefined();
+  });
+});

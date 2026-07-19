@@ -56,7 +56,7 @@
 
 .picker__cell:hover:not(:disabled) {
   color: var(--text-on-accent);
-  background-color: var(--accent-text);
+  background-color: var(--accent-bright);
 }
 
 .picker__cell:disabled {
