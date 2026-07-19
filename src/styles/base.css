@@ -1,0 +1,56 @@
+/**
+ * The reset and the handful of rules that hold for all three surfaces.
+ *
+ * Deliberately small. Each surface is a different kind of object - a television,
+ * an equipment rack, a button in a hand - so almost nothing generic belongs here.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--ink);
+  color: var(--parchment);
+  font-family: var(--font-clue);
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+}
+
+/* Keyboard focus stays visible everywhere. Gold on blue is the house style. */
+:focus-visible {
+  outline: 3px solid var(--gold-bright);
+  outline-offset: 3px;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+img {
+  max-width: 100%;
+}
+
+/* Motion is atmosphere, never information. With it off, every transition
+   collapses to an instant state change and the game plays identically. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

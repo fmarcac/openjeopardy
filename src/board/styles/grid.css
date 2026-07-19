@@ -1,0 +1,124 @@
+/** The grid of tiles, its reveal, and the line naming whoever picks next. */
+
+.on-deck {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.6em;
+  min-height: 2.2rem;
+  padding: 0 var(--gap);
+}
+
+.on-deck__label {
+  font-family: var(--font-mono);
+  font-size: clamp(0.65rem, 1vw, 0.95rem);
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--parchment-dim);
+}
+
+.on-deck__name {
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: clamp(1.1rem, 2.2vw, 2.2rem);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--parchment-dim);
+}
+
+.on-deck__name--player {
+  color: var(--player-color, var(--gold));
+}
+
+.grid {
+  display: grid;
+  gap: var(--gap);
+  padding: var(--gap);
+  min-height: 0;
+}
+
+.column {
+  display: grid;
+  grid-template-rows: 1.15fr repeat(var(--rows), 1fr);
+  gap: var(--gap);
+  min-height: 0;
+}
+
+.tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg, var(--board-top), var(--board-bottom));
+  overflow: hidden;
+  min-height: 0;
+  /* Backlit panels have a lit edge and sit in a dark recess. */
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    inset 0 -2px 6px rgb(0 0 0 / 0.35);
+}
+
+.tile--category {
+  padding: 0.5em 0.4em;
+  background: linear-gradient(180deg, #101cd8, #0a12b4);
+}
+
+.tile__category-text {
+  font-family: var(--font-board);
+  font-weight: 700;
+  font-size: var(--size-category);
+  line-height: 0.95;
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-transform: uppercase;
+  color: var(--parchment);
+  text-shadow: var(--shadow-hard-white);
+  text-wrap: balance;
+}
+
+.tile__value {
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: var(--size-value);
+  line-height: 1;
+  letter-spacing: 0.01em;
+  color: var(--gold);
+  text-shadow: var(--shadow-hard);
+}
+
+/* A played tile is an empty lit panel, not a hole. */
+.tile--played {
+  background: linear-gradient(180deg, #060a5c, #04073f);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.04);
+}
+
+.tile--played .tile__value {
+  opacity: 0;
+}
+
+/* --- Category reveal ------------------------------------------------------ */
+
+/* The show reveals categories left to right. Each panel drops in and settles. */
+@keyframes drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-22%) rotateX(28deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.grid--revealing .column {
+  perspective: 900px;
+}
+
+.grid--revealing .tile--category {
+  animation: drop-in 520ms var(--ease-settle) backwards;
+  animation-delay: calc(var(--col) * 110ms);
+}
+
+.grid--revealing .tile:not(.tile--category) {
+  animation: drop-in 380ms var(--ease-settle) backwards;
+  animation-delay: calc(var(--col) * 110ms + var(--row) * 45ms + 180ms);
+}

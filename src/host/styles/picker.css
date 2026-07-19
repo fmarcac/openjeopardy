@@ -1,0 +1,80 @@
+/**
+ * The board picker.
+ *
+ * One grid, with every cell a direct child, so the rows line up no matter how
+ * many lines a category name wraps to. Building it as a row of independent
+ * stacks - the obvious way - is exactly what made it ragged: each column sized
+ * its own header, so the $400 row sat at a different height in every column.
+ */
+
+.picker {
+  display: grid;
+  gap: 3px;
+  align-content: start;
+  min-width: 0;
+}
+
+.picker__head {
+  display: grid;
+  place-items: center;
+  min-height: 3.4em;
+  padding: 0.4em 0.3em;
+  font-family: var(--font-board);
+  font-weight: 700;
+  font-size: 0.95rem;
+  line-height: 1.05;
+  letter-spacing: 0.03em;
+  text-align: center;
+  text-transform: uppercase;
+  text-wrap: balance;
+  color: var(--parchment);
+  background: #131a8f;
+  border-radius: 1px;
+  overflow: hidden;
+}
+
+.picker__cell {
+  padding: 0.75em 0.3em;
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: 1.35rem;
+  line-height: 1;
+  color: var(--gold);
+  background: var(--board-flat);
+  border: none;
+  border-radius: 1px;
+  font-variant-numeric: tabular-nums;
+  transition:
+    background-color var(--dur-quick),
+    color var(--dur-quick);
+}
+
+.picker__cell:hover:not(:disabled) {
+  color: var(--ink);
+  background-color: var(--gold);
+}
+
+.picker__cell:disabled {
+  color: transparent;
+  background-color: #0d1130;
+  cursor: default;
+}
+
+/* Daily Doubles are flagged only on this screen - the host needs to know what
+   is coming to work the room, and nobody else can see it. */
+.picker__cell--dd:not(:disabled)::after {
+  content: " ★";
+  color: var(--gold-bright);
+  font-size: 0.7em;
+  vertical-align: super;
+}
+
+.picker__cell--dd:not(:disabled):hover::after {
+  color: var(--ink);
+}
+
+@media (max-width: 900px) {
+  .picker__cell {
+    min-height: var(--touch);
+  }
+}

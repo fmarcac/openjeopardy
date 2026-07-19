@@ -1,0 +1,133 @@
+/** Joining, the opening title, and the card between rounds. */
+
+.lobby {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: clamp(1rem, 3vh, 2.5rem);
+  text-align: center;
+  padding: var(--pad);
+}
+
+.wordmark {
+  font-family: var(--font-board);
+  font-weight: 900;
+  font-size: var(--size-title);
+  line-height: 0.82;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: var(--gold);
+  text-shadow: var(--shadow-hard);
+  /* The show's logo shears its wordmark to the right. */
+  transform: skewX(-8deg);
+}
+
+.lobby__join {
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 3vw, 3rem);
+  padding: clamp(1rem, 2vw, 2rem);
+  background: linear-gradient(180deg, var(--board-top), var(--board-bottom));
+}
+
+.lobby__qr {
+  width: clamp(8rem, 16vw, 14rem);
+  height: auto;
+  image-rendering: pixelated;
+  background: var(--parchment);
+  padding: 0.5rem;
+}
+
+.lobby__join-text {
+  text-align: left;
+}
+
+.lobby__label {
+  font-family: var(--font-mono);
+  font-size: clamp(0.7rem, 1vw, 0.9rem);
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--parchment-dim);
+}
+
+.lobby__url {
+  font-family: var(--font-mono);
+  font-size: clamp(1rem, 2vw, 1.8rem);
+  color: var(--parchment);
+  margin: 0.3em 0 0.6em;
+  overflow-wrap: anywhere;
+}
+
+.lobby__code {
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: clamp(2.5rem, 6vw, 6rem);
+  line-height: 1;
+  letter-spacing: 0.12em;
+  color: var(--gold);
+  text-shadow: var(--shadow-hard);
+}
+
+.lobby__roster {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
+.lobby__player {
+  padding: 0.35em 0.9em;
+  font-family: var(--font-board);
+  font-weight: 700;
+  font-size: clamp(1rem, 1.8vw, 1.7rem);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--player-color, var(--gold));
+  animation: slam 300ms var(--ease-settle);
+}
+
+.lobby__hint {
+  font-family: var(--font-mono);
+  font-size: clamp(0.75rem, 1.1vw, 1rem);
+  letter-spacing: 0.1em;
+  color: var(--parchment-dim);
+}
+
+/* --- Round card ----------------------------------------------------------- */
+
+.round-card {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  text-align: center;
+  background: linear-gradient(180deg, var(--board-top), var(--board-bottom));
+  animation: dd-in 380ms var(--ease-settle);
+}
+
+.round-card__title {
+  font-family: var(--font-board);
+  font-weight: 900;
+  font-size: var(--size-title);
+  line-height: 0.85;
+  text-transform: uppercase;
+  color: var(--gold);
+  text-shadow: var(--shadow-hard);
+  transform: skewX(-8deg);
+}
+
+/* The QR and the address stack rather than shrink - the address has to stay
+   typeable, and the code readable, on whatever the board is showing on. */
+@media (max-width: 640px) {
+  .lobby__join {
+    flex-direction: column;
+  }
+
+  .lobby__join-text {
+    text-align: center;
+  }
+}

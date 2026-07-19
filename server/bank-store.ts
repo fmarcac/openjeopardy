@@ -13,6 +13,7 @@ import {
   bankSchema,
   emptyLedger,
   ledgerSchema,
+  remainingGames,
   type Bank,
   type Ledger,
 } from "../src/shared/bank.js";
@@ -60,6 +61,29 @@ export function loadLedger(): Ledger {
 export function saveLedger(ledger: Ledger): void {
   mkdirSync(dirname(LEDGER_PATH), { recursive: true });
   writeFileSync(LEDGER_PATH, `${JSON.stringify(ledger, null, 2)}\n`);
+}
+
+/**
+ * What the bank can currently deal, and whether it can do so from fact-checked
+ * questions alone.
+ *
+ * Fact-checking arrives a batch at a time, so for most of its life the bank is
+ * partly verified. Insisting on verified-only the moment the first clue is
+ * confirmed would cut the available games by an order of magnitude and then
+ * fail outright - so it prefers verified, and falls back to the whole bank when
+ * verified can no longer fill a board. The host is told which it is, because an
+ * unchecked question is better than no game only as long as nobody is told it
+ * was checked.
+ */
+export function bankCapacity(): { gamesLeft: number; verifiedOnly: boolean } {
+  const bank = loadBank();
+  const ledger = loadLedger();
+  const verified = remainingGames(bank, ledger, { verifiedOnly: true });
+  if (verified > 0) return { gamesLeft: verified, verifiedOnly: true };
+  return {
+    gamesLeft: remainingGames(bank, ledger, { verifiedOnly: false }),
+    verifiedOnly: false,
+  };
 }
 
 /** Record that a generated game was played, so its content is not dealt again. */

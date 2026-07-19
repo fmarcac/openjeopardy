@@ -5,7 +5,7 @@
  * is deliberate: every rule worth arguing about on game night - what a Daily
  * Double wager may be, whether a negative score can play Final Jeopardy!, who
  * picks next after a wrong answer - lives here and is unit-testable in
- * isolation. `server/game.ts` wraps this with sockets and timers and does no
+ * isolation. `server/room.ts` wraps this with sockets and timers and does no
  * rule reasoning of its own.
  */
 
@@ -30,8 +30,6 @@ export const BUZZ_WINDOW_MS = 10_000;
 export const BUZZ_GRACE_MS = 150;
 /** How long the player who rang in has to answer. */
 export const ANSWER_WINDOW_MS = 25_000;
-/** Ringing in early costs you a quarter second, same as the show. */
-export const EARLY_BUZZ_LOCKOUT_MS = 250;
 /** The Final Jeopardy! think cue. */
 export const FINAL_THINK_MS = 30_000;
 

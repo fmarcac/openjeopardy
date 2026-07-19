@@ -1,0 +1,111 @@
+/** The lecterns, and the champion card at the end. */
+
+/* Not cards - the trapezoid of a contestant lectern, lit from within. */
+.podiums {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: clamp(0.5rem, 1.2vw, 1.5rem);
+  padding: 0 var(--gap) var(--gap);
+  min-height: 0;
+}
+
+.podium {
+  flex: 1 1 0;
+  max-width: 22rem;
+  padding: 0.7em 1em 0.9em;
+  text-align: center;
+  background: linear-gradient(180deg, #131a8f, #070b45);
+  clip-path: polygon(6% 0, 94% 0, 100% 100%, 0 100%);
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.12);
+  transition:
+    transform var(--dur-quick) var(--ease-out),
+    box-shadow var(--dur-quick);
+}
+
+.podium__name {
+  font-family: var(--font-board);
+  font-weight: 700;
+  font-size: clamp(0.85rem, 1.5vw, 1.5rem);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--parchment);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.podium__score {
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: clamp(1.4rem, 3vw, 3.2rem);
+  line-height: 1;
+  color: var(--gold);
+  text-shadow: var(--shadow-hard);
+  font-variant-numeric: tabular-nums;
+}
+
+.podium__score--negative {
+  color: var(--signal);
+  text-shadow: 0.055em 0.055em 0 var(--signal-dim);
+}
+
+/* Whoever rang in: the whole lectern lights, standing in for the signal bar. */
+.podium--answering {
+  transform: translateY(-0.5rem);
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.3),
+    0 0 0 3px var(--player-color, var(--gold)),
+    0 0 3rem var(--player-color, var(--gold));
+}
+
+.podium--control .podium__name::before {
+  content: "▸ ";
+  color: var(--gold);
+}
+
+.podium--locked {
+  opacity: 0.42;
+}
+
+.podium--disconnected .podium__name {
+  color: var(--parchment-dim);
+  text-decoration: line-through;
+}
+
+/* --- Podium finish -------------------------------------------------------- */
+
+.winner {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  text-align: center;
+}
+
+.winner__label {
+  font-family: var(--font-mono);
+  letter-spacing: 0.35em;
+  text-transform: uppercase;
+  font-size: clamp(0.8rem, 1.3vw, 1.1rem);
+  color: var(--parchment-dim);
+}
+
+.winner__name {
+  font-family: var(--font-board);
+  font-weight: 900;
+  font-size: var(--size-title);
+  line-height: 0.85;
+  text-transform: uppercase;
+  color: var(--gold);
+  text-shadow: var(--shadow-hard);
+  transform: skewX(-8deg);
+}
+
+.winner__score {
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: clamp(2rem, 5vw, 5rem);
+  color: var(--parchment);
+  font-variant-numeric: tabular-nums;
+}

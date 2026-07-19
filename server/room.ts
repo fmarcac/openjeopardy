@@ -9,13 +9,14 @@
 import type { WebSocket } from "ws";
 
 import { parseGame } from "../src/shared/schema.js";
-import { generateGame, remainingGames } from "../src/shared/bank.js";
+import { generateGame } from "../src/shared/bank.js";
 import {
-  loadBank,
+  bankCapacity,
   loadLedger,
   recordPlayed,
   reloadBank,
 } from "./bank-store.js";
+import { makePlayerId, makeRoomCode } from "./ids.js";
 import {
   initialState,
   reduce,
@@ -35,44 +36,6 @@ import {
   type ServerMessage,
   type Surface,
 } from "../src/shared/protocol.js";
-
-/** No I, O, 0, or 1 - room codes get read aloud across a noisy room. */
-const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
-function makeRoomCode(length = 4): string {
-  let code = "";
-  for (let i = 0; i < length; i += 1) {
-    code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
-  }
-  return code;
-}
-
-/**
- * What the bank can currently deal, and whether it can do so from fact-checked
- * questions alone.
- *
- * Fact-checking arrives a batch at a time, so for most of its life the bank is
- * partly verified. Insisting on verified-only the moment the first clue is
- * confirmed would cut the available games by an order of magnitude and then
- * fail outright - so it prefers verified, and falls back to the whole bank when
- * verified can no longer fill a board. The host is told which it is.
- */
-function bankCapacity(): { gamesLeft: number; verifiedOnly: boolean } {
-  const bank = loadBank();
-  const ledger = loadLedger();
-  const verified = remainingGames(bank, ledger, { verifiedOnly: true });
-  if (verified > 0) return { gamesLeft: verified, verifiedOnly: true };
-  return {
-    gamesLeft: remainingGames(bank, ledger, { verifiedOnly: false }),
-    verifiedOnly: false,
-  };
-}
-
-let playerCounter = 0;
-function makePlayerId(): string {
-  playerCounter += 1;
-  return `p${playerCounter}-${Math.random().toString(36).slice(2, 8)}`;
-}
 
 interface ClientInfo {
   surface: Surface;
@@ -503,7 +466,6 @@ export class Room {
     }
 
     if (before.phase !== after.phase) {
-
       if (after.phase === "dailyDoubleWager")
         this.broadcastEvent({ kind: "dailyDouble" });
       if (after.phase === "clue" && before.phase === "board")

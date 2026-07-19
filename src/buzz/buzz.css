@@ -1,18 +1,19 @@
 /**
- * The phone.
+ * The phone - the one surface designed mobile-first, because it is the only one
+ * ever held in a hand.
  *
- * One rule governs this screen: the player is looking at the television, not at
- * this. So the button is the entire screen and each state owns a colour that
- * reads in peripheral vision, from a hand at waist height, with no text needed:
+ * Everything is sized against `vmin` and `dvh` rather than `vw` and `vh`, so a
+ * phone turned sideways mid-game does not push the label off the screen or hide
+ * the button behind a browser chrome bar. Safe-area insets are honoured, and no
+ * control is smaller than a thumb.
  *
- *   navy    - nothing to do
- *   blue    - a clue is live, the count is coming
- *   amber   - counting down, 3 · 2 · 1
- *   GOLD    - buzz, now
- *   green   - you got in
- *   grey    - somebody beat you
- *   red     - locked out
+ * `/` and `/host` are the laptop surfaces; they are laid out the other way
+ * round, desktop-first, and say so in their own files.
  */
+
+@import "../styles/base.css";
+@import "./styles/buzzer.css";
+@import "./styles/panels.css";
 
 .buzz-body {
   height: 100dvh;
@@ -29,8 +30,11 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 0.75rem;
-  padding: max(0.75rem, env(safe-area-inset-top)) 0.75rem
-    max(0.75rem, env(safe-area-inset-bottom));
+  padding:
+    max(0.75rem, env(safe-area-inset-top))
+    max(0.75rem, env(safe-area-inset-right))
+    max(0.75rem, env(safe-area-inset-bottom))
+    max(0.75rem, env(safe-area-inset-left));
 }
 
 /* --- Header --------------------------------------------------------------- */
@@ -67,303 +71,6 @@
   color: var(--signal);
 }
 
-/* --- The button ----------------------------------------------------------- */
-
-.buzzer {
-  position: relative;
-  display: grid;
-  grid-template-rows: 1fr auto;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  padding: 1.5rem 1rem 3.5rem;
-  overflow: hidden;
-  border: none;
-  border-radius: 2px;
-  /* Colour is the message, so it is the only thing that transitions. */
-  transition:
-    background-color 140ms linear,
-    color 140ms linear;
-}
-
-.buzzer__label {
-  font-family: var(--font-board);
-  font-weight: 900;
-  font-size: clamp(3rem, 17vw, 8rem);
-  line-height: 0.85;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  text-align: center;
-  text-wrap: balance;
-}
-
-.buzzer__sub {
-  padding-bottom: 0.5rem;
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  text-align: center;
-  opacity: 0.75;
-}
-
-/*
- * The time left, as a bar across the foot of the button. `--fill` is written by
- * the ticker every frame - a custom property, so nothing in the DOM is
- * replaced and the button never blinks.
- */
-.buzzer__meter {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 0.75rem;
-  background: rgb(0 0 0 / 0.28);
-  transform-origin: left;
-  transform: scaleX(var(--fill, 0));
-  transition: none;
-}
-
-/* Nothing to do. */
-.buzzer--standby {
-  color: rgb(255 255 255 / 0.25);
-  background-color: #0d1130;
-}
-
-/* A clue is live. Awake, but not yours yet. */
-.buzzer--ready {
-  color: rgb(255 255 255 / 0.55);
-  background-color: #16205e;
-}
-
-/* Counting down. The number is the whole screen. */
-.buzzer--arming {
-  color: var(--ink);
-  background-color: #c98b1e;
-}
-
-.buzzer--arming .buzzer__label {
-  font-size: clamp(6rem, 40vw, 16rem);
-  font-variant-numeric: tabular-nums;
-  /* Each whole second lands with a step, so the count is felt as well as read. */
-  animation: tick 1s steps(1, end) infinite;
-}
-
-@keyframes tick {
-  0% {
-    transform: scale(1.14);
-    opacity: 0.75;
-  }
-  12% {
-    transform: scale(1);
-    opacity: 1;
-  }
-}
-
-.buzzer--arming .buzzer__meter {
-  background: rgb(0 0 0 / 0.35);
-}
-
-/*
- * Live. The single brightest thing the phone ever shows, so that a player whose
- * eyes are on the television sees it happen at the edge of vision.
- */
-.buzzer--open {
-  color: var(--ink);
-  background-color: var(--gold-bright);
-  animation: go 620ms ease-out both;
-}
-
-@keyframes go {
-  0% {
-    background-color: var(--parchment);
-    transform: scale(1.04);
-  }
-  100% {
-    background-color: var(--gold-bright);
-    transform: none;
-  }
-}
-
-.buzzer--open .buzzer__label {
-  font-size: clamp(4rem, 24vw, 11rem);
-}
-
-.buzzer--open:active {
-  background-color: var(--parchment);
-}
-
-.buzzer--open .buzzer__meter {
-  background: rgb(0 0 0 / 0.32);
-}
-
-/* Sent, waiting on the photo finish. */
-.buzzer--sent {
-  color: var(--parchment);
-  background-color: #26307f;
-}
-
-/* You got in. */
-.buzzer--won {
-  color: var(--ink);
-  background-color: var(--go);
-}
-
-.buzzer--won .buzzer__meter {
-  background: rgb(0 0 0 / 0.3);
-}
-
-/* Somebody else got in. Their name fills the screen - no ambiguity about why
-   the button stopped working. */
-.buzzer--beaten {
-  color: rgb(255 255 255 / 0.75);
-  background-color: #1b2044;
-}
-
-.buzzer--beaten .buzzer__label {
-  font-size: clamp(2.5rem, 13vw, 6rem);
-  color: var(--parchment);
-}
-
-/*
- * Pressed before the buzzers were live.
- *
- * A knock, not a punishment: no sound, no penalty, no lockout. It exists only
- * so the button never feels dead  -  silence and unresponsiveness look identical
- * from the player's side, and one of them is a bug.
- */
-.buzzer--too-early {
-  animation: too-early 260ms var(--ease-out);
-}
-
-@keyframes too-early {
-  0% {
-    transform: scale(1);
-  }
-  35% {
-    transform: scale(0.97);
-    filter: brightness(1.35);
-  }
-  100% {
-    transform: scale(1);
-  }
-}
-
-/* Out of this clue. */
-.buzzer--locked {
-  color: var(--parchment);
-  background-color: #7a1a1a;
-  animation: shake 320ms var(--ease-out);
-}
-
-@keyframes shake {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  25% {
-    transform: translateX(-6px);
-  }
-  75% {
-    transform: translateX(6px);
-  }
-}
-
-/* --- Wager and Final response --------------------------------------------- */
-
-.panel {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  justify-content: center;
-  padding: 1.5rem 1rem;
-  text-align: center;
-}
-
-.panel__title {
-  font-family: var(--font-board);
-  font-weight: 800;
-  font-size: 2.4rem;
-  line-height: 0.95;
-  text-transform: uppercase;
-  color: var(--gold);
-}
-
-.panel__hint {
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--parchment-dim);
-}
-
-.panel__clue {
-  font-family: var(--font-clue);
-  font-weight: 600;
-  font-size: 1.15rem;
-  line-height: 1.4;
-  text-transform: uppercase;
-  color: var(--parchment);
-}
-
-.big-input {
-  width: 100%;
-  padding: 0.5em 0.4em;
-  font-family: var(--font-board);
-  font-weight: 800;
-  font-size: 2.6rem;
-  text-align: center;
-  color: var(--gold);
-  background: #10143a;
-  border: 2px solid rgb(255 255 255 / 0.2);
-  border-radius: 2px;
-}
-
-/* The Final response is handwriting on the board, so it is handwriting here
-   too - the player sees the thing that is about to be revealed. */
-.hand-input {
-  width: 100%;
-  padding: 0.4em;
-  font-family: var(--font-hand);
-  font-weight: 600;
-  font-size: 2rem;
-  text-align: center;
-  color: var(--parchment);
-  background: #10143a;
-  border: 2px solid rgb(255 255 255 / 0.2);
-  border-radius: 2px;
-}
-
-.big-input:focus,
-.hand-input:focus {
-  border-color: var(--gold);
-  outline: none;
-}
-
-.big-btn {
-  width: 100%;
-  padding: 0.9em;
-  font-family: var(--font-board);
-  font-weight: 800;
-  font-size: 1.6rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink);
-  background: var(--gold);
-  border: none;
-  border-radius: 2px;
-  transition: background-color var(--dur-quick);
-}
-
-.big-btn:active {
-  background: var(--gold-bright);
-}
-
-.big-btn:disabled {
-  color: var(--parchment-dim);
-  background: #1a2168;
-}
-
 /* --- Join ----------------------------------------------------------------- */
 
 .join {
@@ -378,7 +85,7 @@
 .join__wordmark {
   font-family: var(--font-board);
   font-weight: 900;
-  font-size: 3.5rem;
+  font-size: clamp(2.5rem, 14vmin, 3.5rem);
   line-height: 0.85;
   text-transform: uppercase;
   color: var(--gold);
@@ -397,4 +104,26 @@
 
 .status--offline {
   color: var(--signal);
+}
+
+/* Sideways, the header and the status line are wasted height - the button is
+   the only thing that matters, so give it almost all of it. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .buzz-root {
+    gap: 0.35rem;
+    padding: max(0.35rem, env(safe-area-inset-top))
+      max(0.5rem, env(safe-area-inset-right))
+      max(0.35rem, env(safe-area-inset-bottom))
+      max(0.5rem, env(safe-area-inset-left));
+  }
+
+  .buzz-head__name,
+  .buzz-head__score {
+    font-size: 1.1rem;
+  }
+
+  .join {
+    gap: 0.75rem;
+    padding: 0.75rem;
+  }
 }

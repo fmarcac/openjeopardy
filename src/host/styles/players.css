@@ -1,0 +1,127 @@
+/**
+ * The right rail.
+ *
+ * The player list is a table, so it is built as one grid rather than a stack of
+ * independently-sized rows: name and score share a column edge all the way
+ * down, and the scores are tabular so the digits line up.
+ */
+
+.players {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0;
+}
+
+.player-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding: 0.55rem 0.5rem;
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid var(--line-faint);
+  transition:
+    background-color var(--dur-quick),
+    border-color var(--dur-quick);
+}
+
+.player-row__name {
+  font-family: var(--font-board);
+  font-weight: 700;
+  font-size: 1.15rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--player-color, var(--parchment));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.player-row__score {
+  font-size: 1.15rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--parchment);
+}
+
+.player-row__score--negative {
+  color: var(--signal);
+}
+
+.player-row__meta {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+  font-size: 0.7rem;
+  color: var(--parchment-dim);
+}
+
+/* Whoever is on the hook gets the rail's only lit edge. */
+.player-row--answering {
+  border-left-color: var(--player-color, var(--gold));
+  background-color: rgb(255 255 255 / 0.04);
+}
+
+.player-row--away {
+  opacity: 0.55;
+}
+
+.tag {
+  padding: 0.15em 0.5em;
+  font-size: 0.65rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border: 1px solid currentColor;
+  border-radius: 1px;
+  white-space: nowrap;
+}
+
+.tag--live {
+  color: var(--go);
+}
+
+.tag--off {
+  color: var(--signal);
+}
+
+.tag--control {
+  color: var(--gold);
+}
+
+/* Score corrections. Pushed to the right so they are never adjacent to the
+   judging buttons, and sized as a real target rather than a 10px sliver. */
+.nudges {
+  display: flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+
+.nudge {
+  min-width: 1.9rem;
+  padding: 0.25em 0.4em;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  line-height: 1;
+  color: var(--parchment-dim);
+  background: var(--rack-lift);
+  border: 1px solid var(--line);
+  border-radius: 1px;
+  transition:
+    background-color var(--dur-quick),
+    color var(--dur-quick);
+}
+
+.nudge:hover {
+  color: var(--parchment);
+  background: var(--rack-hover);
+}
+
+.nudge--danger:hover {
+  color: var(--ink);
+  background: var(--signal);
+}

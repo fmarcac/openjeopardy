@@ -1,0 +1,113 @@
+/**
+ * The two moments a player types something, and the screens where they wait.
+ *
+ * Both inputs are set at 16px or above on purpose: anything smaller and iOS
+ * Safari zooms the page on focus, which on a full-bleed layout leaves the
+ * player scrolled sideways at the exact moment they need to submit.
+ */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  justify-content: center;
+  padding: 1.5rem 1rem;
+  text-align: center;
+}
+
+.panel__title {
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: clamp(1.8rem, 10vmin, 2.4rem);
+  line-height: 0.95;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.panel__hint {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--parchment-dim);
+}
+
+.panel__clue {
+  font-family: var(--font-clue);
+  font-weight: 600;
+  font-size: 1.15rem;
+  line-height: 1.4;
+  text-transform: uppercase;
+  color: var(--parchment);
+}
+
+.big-input {
+  width: 100%;
+  padding: 0.5em 0.4em;
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: clamp(2rem, 11vmin, 2.6rem);
+  text-align: center;
+  color: var(--gold);
+  background: var(--rack-lift);
+  border: 2px solid rgb(255 255 255 / 0.2);
+  border-radius: 2px;
+}
+
+/* The name field is read as text rather than as a figure, so it sits smaller. */
+.big-input--name {
+  font-size: clamp(1.5rem, 8vmin, 2rem);
+}
+
+/* The Final response is handwriting on the board, so it is handwriting here
+   too - the player sees the thing that is about to be revealed. */
+.hand-input {
+  width: 100%;
+  padding: 0.4em;
+  font-family: var(--font-hand);
+  font-weight: 600;
+  font-size: clamp(1.6rem, 9vmin, 2rem);
+  text-align: center;
+  color: var(--parchment);
+  background: var(--rack-lift);
+  border: 2px solid rgb(255 255 255 / 0.2);
+  border-radius: 2px;
+}
+
+.big-input:focus,
+.hand-input:focus {
+  border-color: var(--gold);
+  outline: none;
+}
+
+.big-btn {
+  width: 100%;
+  min-height: var(--touch);
+  padding: 0.9em;
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: 1.6rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--gold);
+  border: none;
+  border-radius: 2px;
+  transition: background-color var(--dur-quick);
+}
+
+.big-btn:active {
+  background: var(--gold-bright);
+}
+
+.big-btn:disabled {
+  color: var(--parchment-dim);
+  background: #1a2168;
+}
+
+@media (orientation: landscape) and (max-height: 480px) {
+  .panel {
+    gap: 0.6rem;
+    padding: 0.5rem 1rem;
+  }
+}

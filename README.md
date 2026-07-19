@@ -44,8 +44,8 @@ host can override any score at any time, because rulings get reversed.
 
 Two details are deliberately not the show's:
 
-- **A clue's 5-second answer clock is advisory.** It runs and it turns red, but
-  it never docks anyone automatically - the ruling stays the host's. Auto-
+- **The 25-second answer clock is advisory.** It runs and it turns red, but it
+  never docks anyone automatically - the ruling stays the host's. Auto-
   penalising a player because the host was mid-sentence is worse than a slightly
   generous clock.
 - **The buzz winner is decided ~150ms after the first buzz lands**, not on first
@@ -150,7 +150,7 @@ Two games ship with the project, both loadable from the host screen:
 ## Development
 
 ```
-npm test          # rules, schema, and a socket-level integration suite
+npm test          # rules, schema, DOM, and a socket-level integration suite
 npm run build     # typecheck + bundle
 npm run serve     # serve the build with no dev tooling in the room
 ```
@@ -166,6 +166,12 @@ The interesting logic is deliberately separated from the plumbing:
   for the answer key.
 - `server/room.ts` - sockets, timers, and permissions. Decides *when* to
   dispatch and *who* may, and does no rule reasoning of its own.
+- `src/client/` - the primitives all three surfaces share: `mountSurface`, the
+  element builder, the rAF ticker, and the socket. Each surface is then a thin
+  `main.ts` plus its own `scenes/` or `panes/`.
+
+Only `/buzz` is designed mobile-first; it is the only surface held in a hand.
+The board and the cockpit are laptop-first and carry a narrow-screen fallback.
 
 ## Sound
 

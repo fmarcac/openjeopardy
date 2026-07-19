@@ -1,0 +1,68 @@
+/**
+ * The board picker.
+ *
+ * Every cell is a direct child of one grid, so the rows line up regardless of
+ * how many lines each category name wraps to. Laying this out as a row of
+ * independent columns - the obvious approach - is what made it ragged: each
+ * column sized its own header, so the $400 row sat at a different height in
+ * every column. `src/client/boot.test.ts` asserts the flat shape.
+ */
+
+import { h } from "../../client/dom.js";
+import { money } from "../../client/format.js";
+import { eyebrow } from "../ui.js";
+import type { Cockpit } from "../ui.js";
+
+export function renderPicker({ view, act }: Cockpit): HTMLElement {
+  const board = view.board;
+  if (!board) return h("div");
+
+  const rows = board.categories[0]?.tiles.length ?? 5;
+  const picker = h("div", {
+    class: "picker",
+    style: {
+      gridTemplateColumns: `repeat(${board.categories.length}, minmax(0, 1fr))`,
+    },
+  });
+
+  for (const category of board.categories) {
+    picker.append(h("div", { class: "picker__head", text: category.name }));
+  }
+
+  for (let row = 0; row < rows; row += 1) {
+    for (const category of board.categories) {
+      const tile = category.tiles[row];
+      if (!tile) continue;
+      picker.append(
+        h("button", {
+          class: [
+            "picker__cell",
+            tile.dailyDouble && !tile.played && "picker__cell--dd",
+          ],
+          text: tile.played ? "" : money(tile.value),
+          disabled: tile.played,
+          title: tile.clue ?? "",
+          onclick: () => act({ type: "pickClue", clueId: tile.id }),
+        }),
+      );
+    }
+  }
+
+  return picker;
+}
+
+export function renderPickPrompt(cockpit: Cockpit): HTMLElement {
+  const control = cockpit.view.players.find((player) => player.hasControl);
+  return h(
+    "div",
+    { class: "setup" },
+    eyebrow("Pick a clue"),
+    h("div", {
+      class: "clue-read",
+      text: control
+        ? `${control.name} has the board. Pick the clue they call for.`
+        : "Nobody has the board yet. Pick the opening clue.",
+    }),
+    renderPicker(cockpit),
+  );
+}

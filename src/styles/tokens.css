@@ -1,10 +1,10 @@
 /**
- * The design system.
+ * The design system - values only. Anything that draws lives elsewhere.
  *
  * Direction: "faithful but elevated". The palette and the hard offset shadow
  * are the broadcast's; the type system and the material treatment are not.
  *
- * Type has three jobs, and a different face for each:
+ * Type has four jobs, and a different face for each:
  *   Big Shoulders Display - the board. Ultra-compressed grotesque, the closest
  *     free relative of the show's Swiss 911. Categories and values share it, as
  *     the modern broadcast does, so the board reads as one built object.
@@ -21,6 +21,11 @@
   /* Blue-shifted near-black: the gap between tiles on the set is not neutral. */
   --ink: #04061f;
   --ink-lift: #0a0e30;
+  /* The cockpit sits a shade off the board's black - it is equipment, not set. */
+  --rack: #070a1c;
+  --rack-lift: #10143a;
+  --rack-raised: #141a45;
+  --rack-hover: #1d2668;
 
   /* Broadcast blue is #060CE9, which vibrates on a modern wide-gamut panel.
      Each tile carries a slight vertical gradient the way a backlit one does. */
@@ -40,6 +45,10 @@
   --signal: #ff3d3d;
   --signal-dim: #7a1a1a;
   --go: #3ddc84;
+
+  /* Hairlines and washes, so the same translucent white isn't retyped everywhere. */
+  --line: rgb(255 255 255 / 0.16);
+  --line-faint: rgb(255 255 255 / 0.07);
 
   /* --- Podium palette ---------------------------------------------------- */
   /* Assigned by join order. Distinct at a glance from across a room. */
@@ -66,6 +75,8 @@
   /* --- Space ------------------------------------------------------------- */
   --gap: clamp(4px, 0.5vw, 9px);
   --pad: clamp(0.75rem, 1.5vw, 1.75rem);
+  /* The smallest thing a thumb should ever have to hit. */
+  --touch: 44px;
 
   /* --- Motion ------------------------------------------------------------ */
   /* Overshoots slightly: set pieces have mass and settle. */
@@ -80,66 +91,4 @@
   --shadow-hard:
     0.055em 0.055em 0 var(--gold-shadow), 0.11em 0.11em 0 rgb(0 0 0 / 0.55);
   --shadow-hard-white: 0.04em 0.05em 0 rgb(0 0 0 / 0.75);
-}
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-html,
-body {
-  height: 100%;
-  margin: 0;
-}
-
-body {
-  background: var(--ink);
-  color: var(--parchment);
-  font-family: var(--font-clue);
-  -webkit-font-smoothing: antialiased;
-  overscroll-behavior: none;
-}
-
-/* Utility ------------------------------------------------------------------ */
-
-.stack {
-  display: flex;
-  flex-direction: column;
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-/* Keyboard focus stays visible everywhere. Gold on blue is the house style. */
-:focus-visible {
-  outline: 3px solid var(--gold-bright);
-  outline-offset: 3px;
-}
-
-button {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: none;
-  cursor: pointer;
-}
-
-/* Motion is atmosphere, never information. With it off, every transition
-   collapses to an instant state change and the game plays identically. */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
 }

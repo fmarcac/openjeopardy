@@ -145,7 +145,7 @@ export class Connection {
 
   private get storedPlayerId(): string | null {
     try {
-      return localStorage.getItem("jep:playerId");
+      return localStorage.getItem("jeopenardy:playerId");
     } catch {
       return null;
     }
@@ -153,8 +153,8 @@ export class Connection {
 
   private set storedPlayerId(id: string | null) {
     try {
-      if (id) localStorage.setItem("jep:playerId", id);
-      else localStorage.removeItem("jep:playerId");
+      if (id) localStorage.setItem("jeopenardy:playerId", id);
+      else localStorage.removeItem("jeopenardy:playerId");
     } catch {
       /* private browsing - the seat just won't survive a refresh */
     }

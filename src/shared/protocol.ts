@@ -6,79 +6,85 @@
  * reopened tab can never disagree with the room about the score.
  */
 
-import type { GameFile } from './schema.js'
-import type { GameState } from './rules.js'
-import type { ClientView } from './views.js'
+import type { GameFile } from "./schema.js";
+import type { GameState } from "./rules.js";
+import type { ClientView } from "./views.js";
 
-export type Surface = 'board' | 'host' | 'buzz'
+export type Surface = "board" | "host" | "buzz";
 
 // --- Client → server --------------------------------------------------------
 
 export type ClientMessage =
   /** First message on every connection. `playerId` resumes an existing seat. */
-  | { type: 'hello'; surface: Surface; playerId?: string; name?: string }
+  | { type: "hello"; surface: Surface; playerId?: string; name?: string }
   /** Round-trip used to estimate this client's clock offset. */
-  | { type: 'ping'; sentAt: number }
+  | { type: "ping"; sentAt: number }
   /** `pressedAt` is already converted to server time by the client's clock sync. */
-  | { type: 'buzz'; pressedAt: number }
+  | { type: "buzz"; pressedAt: number }
   /** Sent by the board on behalf of a player seated at its keyboard. */
-  | { type: 'keyboardBuzz'; playerId: string; pressedAt: number }
-  | { type: 'submitWager'; amount: number }
-  | { type: 'submitFinalResponse'; response: string }
-  | { type: 'setName'; name: string }
+  | { type: "keyboardBuzz"; playerId: string; pressedAt: number }
+  | { type: "submitWager"; amount: number }
+  | { type: "submitFinalResponse"; response: string }
+  | { type: "setName"; name: string }
   // Host-only intents. The server rejects these from any other surface.
-  | { type: 'host'; action: HostAction }
+  | { type: "host"; action: HostAction };
 
 export type HostAction =
-  | { type: 'loadGame'; file: GameFile }
+  | { type: "loadGame"; file: GameFile }
   /** Deal a fresh board from the question bank, skipping anything already played. */
-  | { type: 'generateGame' }
-  | { type: 'addKeyboardPlayer'; name: string; key: string }
-  | { type: 'removePlayer'; playerId: string }
-  | { type: 'renamePlayer'; playerId: string; name: string }
-  | { type: 'adjustScore'; playerId: string; delta: number }
-  | { type: 'startGame' }
-  | { type: 'advanceIntro' }
-  | { type: 'pickClue'; clueId: string }
-  | { type: 'openBuzzers' }
-  /** Cut the three-count short and go live now. */
-  | { type: 'openBuzzersNow' }
-  | { type: 'judge'; correct: boolean }
-  | { type: 'revealAnswer' }
-  | { type: 'backToBoard' }
-  | { type: 'nextRound' }
-  | { type: 'startFinal' }
-  | { type: 'revealFinalClue' }
-  | { type: 'beginFinalReveal' }
-  | { type: 'judgeFinal'; correct: boolean }
-  | { type: 'setWagerFor'; playerId: string; amount: number }
-  | { type: 'resetGame' }
+  | { type: "generateGame" }
+  | { type: "addKeyboardPlayer"; name: string; key: string }
+  | { type: "removePlayer"; playerId: string }
+  | { type: "renamePlayer"; playerId: string; name: string }
+  | { type: "adjustScore"; playerId: string; delta: number }
+  | { type: "startGame" }
+  | { type: "advanceIntro" }
+  | { type: "pickClue"; clueId: string }
+  | { type: "openBuzzers" }
+  /** Cut the count-in short and go live now. */
+  | { type: "openBuzzersNow" }
+  | { type: "judge"; correct: boolean }
+  | { type: "revealAnswer" }
+  | { type: "backToBoard" }
+  | { type: "nextRound" }
+  | { type: "startFinal" }
+  | { type: "revealFinalClue" }
+  | { type: "beginFinalReveal" }
+  | { type: "judgeFinal"; correct: boolean }
+  | { type: "setWagerFor"; playerId: string; amount: number }
+  | { type: "resetGame" };
 
 // --- Server → client --------------------------------------------------------
 
 export type ServerMessage =
   /** Sent once on connect, before the first state push. */
-  | { type: 'welcome'; surface: Surface; playerId: string | null; joinUrl: string; roomCode: string }
-  | { type: 'pong'; sentAt: number; serverTime: number }
+  | {
+      type: "welcome";
+      surface: Surface;
+      playerId: string | null;
+      joinUrl: string;
+      roomCode: string;
+    }
+  | { type: "pong"; sentAt: number; serverTime: number }
   /** The full view for this surface. Small enough to resend wholesale. */
-  | { type: 'state'; view: ClientView }
+  | { type: "state"; view: ClientView }
   /** Fire-and-forget cues the client should play or animate. */
-  | { type: 'event'; event: GameEvent }
-  | { type: 'error'; message: string }
+  | { type: "event"; event: GameEvent }
+  | { type: "error"; message: string };
 
 export type GameEvent =
-  | { kind: 'buzz'; playerId: string }
-  | { kind: 'correct'; playerId: string; delta: number }
-  | { kind: 'wrong'; playerId: string; delta: number }
-  | { kind: 'dailyDouble' }
-  | { kind: 'clueOpened' }
-  | { kind: 'buzzArming' }
-  | { kind: 'buzzersOpen' }
-  | { kind: 'timeUp' }
-  | { kind: 'roundEnd' }
-  | { kind: 'finalThink' }
-  | { kind: 'lockout'; playerId: string }
-  | { kind: 'gameOver' }
+  | { kind: "buzz"; playerId: string }
+  | { kind: "correct"; playerId: string; delta: number }
+  | { kind: "wrong"; playerId: string; delta: number }
+  | { kind: "dailyDouble" }
+  | { kind: "clueOpened" }
+  | { kind: "buzzArming" }
+  | { kind: "buzzersOpen" }
+  | { kind: "timeUp" }
+  | { kind: "roundEnd" }
+  | { kind: "finalThink" }
+  | { kind: "lockout"; playerId: string }
+  | { kind: "gameOver" };
 
 // --- Shared timing ----------------------------------------------------------
 // Defined with the rules; re-exported here so clients have one import for
@@ -89,8 +95,7 @@ export {
   BUZZ_ARM_MS,
   BUZZ_GRACE_MS,
   BUZZ_WINDOW_MS,
-  EARLY_BUZZ_LOCKOUT_MS,
   FINAL_THINK_MS,
-} from './rules.js'
+} from "./rules.js";
 
-export type { GameState }
+export type { GameState };

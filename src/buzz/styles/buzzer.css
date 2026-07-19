@@ -1,0 +1,228 @@
+/**
+ * The button.
+ *
+ * One rule governs this screen: the player is looking at the television, not at
+ * this. So the button is the entire screen and each state owns a colour that
+ * reads in peripheral vision, from a hand at waist height, with no text needed:
+ *
+ *   navy    - nothing to do
+ *   blue    - a clue is live, the count is coming
+ *   amber   - counting down, 3 · 2 · 1
+ *   GOLD    - buzz, now
+ *   green   - you got in
+ *   grey    - somebody beat you
+ *   red     - locked out
+ *
+ * Type is sized in `vmin` throughout: `vw` would blow the label off a phone
+ * held sideways, and this is the one screen guaranteed to be held.
+ */
+
+.buzzer {
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 1.5rem 1rem 3.5rem;
+  overflow: hidden;
+  border: none;
+  border-radius: 2px;
+  /* Colour is the message, so it is the only thing that transitions. */
+  transition:
+    background-color 140ms linear,
+    color 140ms linear;
+}
+
+.buzzer__label {
+  font-family: var(--font-board);
+  font-weight: 900;
+  font-size: clamp(3rem, 17vmin, 8rem);
+  line-height: 0.85;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.buzzer__sub {
+  padding-bottom: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  text-align: center;
+  opacity: 0.75;
+}
+
+/*
+ * The time left, as a bar across the foot of the button. `--fill` is written by
+ * the ticker every frame - a custom property, so nothing in the DOM is
+ * replaced and the button never blinks.
+ */
+.buzzer__meter {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0.75rem;
+  background: rgb(0 0 0 / 0.28);
+  transform-origin: left;
+  transform: scaleX(var(--fill, 0));
+  transition: none;
+}
+
+/* Nothing to do. */
+.buzzer--standby {
+  color: rgb(255 255 255 / 0.25);
+  background-color: #0d1130;
+}
+
+/* A clue is live. Awake, but not yours yet. */
+.buzzer--ready {
+  color: rgb(255 255 255 / 0.55);
+  background-color: #16205e;
+}
+
+/* Counting down. The number is the whole screen. */
+.buzzer--arming {
+  color: var(--ink);
+  background-color: #c98b1e;
+}
+
+.buzzer--arming .buzzer__label {
+  font-size: clamp(5rem, 34vmin, 16rem);
+  font-variant-numeric: tabular-nums;
+  /* Each whole second lands with a step, so the count is felt as well as read. */
+  animation: tick 1s steps(1, end) infinite;
+}
+
+@keyframes tick {
+  0% {
+    transform: scale(1.14);
+    opacity: 0.75;
+  }
+  12% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.buzzer--arming .buzzer__meter {
+  background: rgb(0 0 0 / 0.35);
+}
+
+/*
+ * Live. The single brightest thing the phone ever shows, so that a player whose
+ * eyes are on the television sees it happen at the edge of vision.
+ */
+.buzzer--open {
+  color: var(--ink);
+  background-color: var(--gold-bright);
+  animation: go 620ms ease-out both;
+}
+
+@keyframes go {
+  0% {
+    background-color: var(--parchment);
+    transform: scale(1.04);
+  }
+  100% {
+    background-color: var(--gold-bright);
+    transform: none;
+  }
+}
+
+.buzzer--open .buzzer__label {
+  font-size: clamp(3.5rem, 22vmin, 11rem);
+}
+
+.buzzer--open:active {
+  background-color: var(--parchment);
+}
+
+.buzzer--open .buzzer__meter {
+  background: rgb(0 0 0 / 0.32);
+}
+
+/* Sent, waiting on the photo finish. */
+.buzzer--sent {
+  color: var(--parchment);
+  background-color: #26307f;
+}
+
+/* You got in. */
+.buzzer--won {
+  color: var(--ink);
+  background-color: var(--go);
+}
+
+.buzzer--won .buzzer__meter {
+  background: rgb(0 0 0 / 0.3);
+}
+
+/* Somebody else got in. Their name fills the screen - no ambiguity about why
+   the button stopped working. */
+.buzzer--beaten {
+  color: rgb(255 255 255 / 0.75);
+  background-color: #1b2044;
+}
+
+.buzzer--beaten .buzzer__label {
+  font-size: clamp(2.5rem, 13vmin, 6rem);
+  color: var(--parchment);
+}
+
+/*
+ * Pressed before the buzzers were live.
+ *
+ * A knock, not a punishment: no sound, no penalty, no lockout. It exists only
+ * so the button never feels dead - silence and unresponsiveness look identical
+ * from the player's side, and one of them is a bug.
+ */
+.buzzer--too-early {
+  animation: too-early 260ms var(--ease-out);
+}
+
+@keyframes too-early {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(0.97);
+    filter: brightness(1.35);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* Out of this clue. */
+.buzzer--locked {
+  color: var(--parchment);
+  background-color: #7a1a1a;
+  animation: shake 320ms var(--ease-out);
+}
+
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-6px);
+  }
+  75% {
+    transform: translateX(6px);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 480px) {
+  .buzzer {
+    padding: 0.75rem 1rem 2.5rem;
+  }
+
+  .buzzer__meter {
+    height: 0.5rem;
+  }
+}

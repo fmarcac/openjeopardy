@@ -1,0 +1,165 @@
+/**
+ * The clue on screen, and the three clocks that can be running under it.
+ *
+ * The countdowns are driven by `context.countdown`, which writes into text nodes
+ * and CSS custom properties from a shared animation frame. Nothing here is
+ * rebuilt on a tick.
+ */
+
+import { h } from "../../client/dom.js";
+import { money, playerTint } from "../../client/format.js";
+import type { RenderContext } from "../../client/surface.js";
+import {
+  ANSWER_WINDOW_MS,
+  BUZZ_ARM_MS,
+  BUZZ_WINDOW_MS,
+} from "../../shared/protocol.js";
+import type { ClientView } from "../../shared/views.js";
+import { clueOrigin } from "./grid.js";
+
+/**
+ * The clue whose zoom-out has already played. Without this the overlay replays
+ * its animation every time anything changes - so the clue visibly re-zooms the
+ * instant someone buzzes, which looks broken.
+ */
+let animatedClueId: string | null = null;
+
+/** A labelled bar with a number over it, the shape both clue clocks share. */
+function meter(label: string, wide = false): {
+  element: HTMLElement;
+  value: HTMLElement;
+  fill: HTMLElement;
+} {
+  const value = h("div", { class: "countdown__value", text: "" });
+  const fill = h("div", { class: "countdown__fill" });
+  const element = h(
+    "div",
+    { class: ["countdown", wide && "countdown--wide"] },
+    h("div", { class: "countdown__label", text: label }),
+    value,
+    h("div", { class: "countdown__bar" }, fill),
+  );
+  return { element, value, fill };
+}
+
+const setFill = (element: HTMLElement, progress: number) =>
+  element.style.setProperty("--fill", String(progress));
+
+function renderFooter(
+  view: ClientView,
+  context: RenderContext,
+): HTMLElement {
+  const footer = h("div", { class: "clue__footer" });
+  const answering = view.players.find((player) => player.isAnswering);
+
+  if (answering) {
+    // Who is on the hook, and how long they have left to say something.
+    const clock = meter("Vrijeme za odgovor");
+    footer.append(
+      h("div", {
+        class: "clue__answering",
+        style: playerTint(answering.colorIndex),
+        text: answering.name,
+      }),
+      clock.element,
+    );
+    context.countdown(view.answerDueAt, ANSWER_WINDOW_MS, (left, progress) => {
+      clock.value.textContent = `${left.toFixed(1)}s`;
+      clock.value.classList.toggle("countdown__value--urgent", left < 5);
+      setFill(clock.fill, progress);
+    });
+    return footer;
+  }
+
+  if (view.buzzArming) {
+    // The count-in, so the room sees the exact instant the buzzers go live.
+    const count = h("div", { class: "clue__count", text: "" });
+    const fill = h("div", { class: "countdown__fill" });
+    footer.append(
+      count,
+      h(
+        "div",
+        { class: "countdown" },
+        h("div", { class: "countdown__label", text: "Zvona se otvaraju" }),
+        h("div", { class: "countdown__bar" }, fill),
+      ),
+    );
+    context.countdown(view.buzzOpensAt, BUZZ_ARM_MS, (left, progress) => {
+      count.textContent = left > 0 ? String(Math.ceil(left)) : "Sad!";
+      setFill(fill, progress);
+    });
+    return footer;
+  }
+
+  if (view.buzzersOpen) {
+    // How long is left to ring in, as a number as well as a bar - ten seconds
+    // is long enough that a bar alone stops being legible as "hurry up".
+    const clock = meter("Vrijeme za zvono", true);
+    footer.append(clock.element);
+    context.countdown(view.buzzClosesAt, BUZZ_WINDOW_MS, (left, progress) => {
+      clock.value.textContent = `${left.toFixed(1)}s`;
+      clock.value.classList.toggle("countdown__value--urgent", left < 3);
+      setFill(clock.fill, progress);
+    });
+  }
+
+  return footer;
+}
+
+export function renderClue(
+  view: ClientView,
+  context: RenderContext,
+): HTMLElement {
+  const clue = view.clue;
+  if (!clue) return h("div");
+
+  const body = h("div", { class: "clue__body" });
+  if (clue.image)
+    body.append(h("img", { class: "clue__media", src: clue.image, alt: "" }));
+  body.append(h("div", { class: "clue__text", text: clue.text }));
+  if (clue.answer)
+    body.append(h("div", { class: "clue__answer", text: clue.answer }));
+  if (clue.audio)
+    body.append(
+      h("audio", { src: clue.audio, autoplay: "true", controls: "true" }),
+    );
+
+  // The zoom only plays when the clue first appears, not on every state push.
+  const fresh = animatedClueId !== clue.id;
+  animatedClueId = clue.id;
+
+  return h(
+    "div",
+    {
+      class: ["clue", !fresh && "clue--settled"],
+      style: clueOrigin(clue.categoryIndex, clue.rowIndex, view),
+    },
+    h(
+      "div",
+      { class: "clue__meta" },
+      h("span", { text: clue.category }),
+      h("span", {
+        text: clue.dailyDouble ? "Daily Double" : money(clue.value),
+      }),
+    ),
+    body,
+    renderFooter(view, context),
+  );
+}
+
+export function renderDailyDouble(view: ClientView): HTMLElement {
+  const player = view.players.find((candidate) => candidate.isAnswering);
+  return h(
+    "div",
+    { class: "daily-double" },
+    h(
+      "div",
+      {},
+      h("div", { class: "daily-double__title", text: "Daily Double" }),
+      h("div", {
+        class: "daily-double__sub",
+        text: player ? `${player.name} - make your wager` : "Make your wager",
+      }),
+    ),
+  );
+}

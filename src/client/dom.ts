@@ -6,13 +6,37 @@
 
 type Child = Node | string | number | false | null | undefined;
 
-interface Attributes {
-  class?: string;
-  style?: string | Partial<CSSStyleDeclaration> | Record<string, string>;
+/** A class list where falsy entries drop out, so callers can inline conditions. */
+export type ClassList = (string | false | null | undefined)[];
+
+export interface Attributes {
+  class?: string | ClassList;
+  style?: string | Record<string, string>;
   text?: string;
   html?: string;
   disabled?: boolean;
   [key: string]: unknown;
+}
+
+/** `["a", cond && "b"]` → `"a b"`. The falsy-filter every surface was repeating. */
+export function classes(...parts: ClassList): string {
+  return parts.filter(Boolean).join(" ");
+}
+
+/**
+ * Apply a style object.
+ *
+ * Custom properties have to go through `setProperty`: `CSSStyleDeclaration`
+ * only exposes named setters for *known* CSS properties, so assigning `--x`
+ * directly lands as a plain JS expando and never reaches the element. That is
+ * not a hypothetical - every `--player-color` in this app was being dropped
+ * that way, and every podium silently fell back to gold.
+ */
+function applyStyle(element: HTMLElement, style: Record<string, string>): void {
+  for (const [property, value] of Object.entries(style)) {
+    if (property.startsWith("--")) element.style.setProperty(property, value);
+    else element.style[property as never] = value as never;
+  }
 }
 
 export function h<K extends keyof HTMLElementTagNameMap>(
@@ -25,11 +49,12 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   for (const [key, value] of Object.entries(attributes)) {
     if (value === undefined || value === null || value === false) continue;
 
-    if (key === "class") element.className = String(value);
+    if (key === "class")
+      element.className = Array.isArray(value) ? classes(...value) : String(value);
     else if (key === "text") element.textContent = String(value);
     else if (key === "html") element.innerHTML = String(value);
     else if (key === "style" && typeof value === "object")
-      Object.assign(element.style, value);
+      applyStyle(element, value as Record<string, string>);
     else if (key.startsWith("on") && typeof value === "function") {
       element.addEventListener(
         key.slice(2).toLowerCase(),
@@ -48,32 +73,13 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return element;
 }
 
+/** Children that may be absent, for spreading into `h(...)`. */
+export function present(...children: (Node | null | undefined | false)[]): Node[] {
+  return children.filter((child): child is Node => Boolean(child));
+}
+
 export function clear(element: Element): void {
   element.replaceChildren();
-}
-
-/**
- * A fingerprint of everything in a view *except* the running clocks.
- *
- * Deadlines tick constantly; if they counted toward "has anything changed?"
- * every surface would rebuild its DOM on every frame - which is what tears
- * buttons out from under the cursor and makes the interface flash. Clocks are
- * animated separately by the ticker, so they are excluded here.
- */
-export function viewSignature(view: Record<string, unknown>): string {
-  const { buzzOpensAt: _a, buzzClosesAt: _b, answerDueAt: _c, ...rest } = view;
-  return JSON.stringify(rest);
-}
-
-/** `$1,200` / `-$400` - the show writes the sign outside the dollar sign. */
-export function money(amount: number): string {
-  const sign = amount < 0 ? "-" : "";
-  return `${sign}$${Math.abs(amount).toLocaleString("en-US")}`;
-}
-
-/** Podium colors come from the token palette, indexed by join order. */
-export function playerColor(colorIndex: number): string {
-  return `var(--player-${colorIndex % 6})`;
 }
 
 /**

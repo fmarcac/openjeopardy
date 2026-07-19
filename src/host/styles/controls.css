@@ -1,0 +1,148 @@
+/** Every control in the cockpit: buttons, rulings, fields, and the dropzone. */
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: auto;
+}
+
+.btn {
+  padding: 0.7em 1.1em;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--parchment);
+  background: var(--rack-raised);
+  border: 1px solid var(--line);
+  transition:
+    background var(--dur-quick),
+    border-color var(--dur-quick);
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--rack-hover);
+}
+
+.btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.btn--primary {
+  color: var(--ink);
+  background: var(--gold);
+  border-color: var(--gold);
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: var(--gold-bright);
+}
+
+/* Judging is the highest-stakes pair of buttons in the app: big, far apart,
+   and colour-coded so a glance is enough. */
+.judge {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.judge__btn {
+  padding: 1.1rem 1rem;
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: 1.5rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 2px solid;
+}
+
+.judge__btn--correct {
+  color: var(--go);
+  border-color: var(--go);
+  background: rgb(61 220 132 / 0.1);
+}
+
+.judge__btn--correct:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--go);
+}
+
+.judge__btn--wrong {
+  color: var(--signal);
+  border-color: var(--signal);
+  background: rgb(255 61 61 / 0.1);
+}
+
+.judge__btn--wrong:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--signal);
+}
+
+.judge__btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+/* --- Fields --------------------------------------------------------------- */
+
+.field {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.6em 0.8em;
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  color: var(--parchment);
+  background: var(--rack-lift);
+  border: 1px solid var(--line);
+}
+
+.input::placeholder {
+  color: rgb(255 255 255 / 0.3);
+}
+
+.dropzone {
+  display: grid;
+  place-items: center;
+  gap: 0.5rem;
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+  color: var(--parchment-dim);
+  border: 2px dashed rgb(255 255 255 / 0.2);
+  transition:
+    border-color var(--dur-quick),
+    background var(--dur-quick);
+  cursor: pointer;
+}
+
+.dropzone:hover,
+.dropzone--over {
+  color: var(--gold);
+  border-color: var(--gold);
+  background: rgb(230 184 79 / 0.07);
+}
+
+.notice {
+  padding: 0.75rem 1rem;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  color: var(--signal);
+  border-left: 3px solid var(--signal);
+  background: rgb(255 61 61 / 0.08);
+}
+
+@media (max-width: 900px) {
+  .input {
+    /* Anything under 16px makes iOS Safari zoom the page on focus. */
+    font-size: 16px;
+    min-height: var(--touch);
+  }
+}
