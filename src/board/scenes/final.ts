@@ -3,8 +3,9 @@
 import { h, isNew } from "../../client/dom.js";
 import { playerTint } from "../../client/format.js";
 import type { RenderContext } from "../../client/surface.js";
-import { writingWindowMs } from "../../shared/protocol.js";
+import { wagerWindowMs, writingWindowMs } from "../../shared/protocol.js";
 import type { ClientView } from "../../shared/views.js";
+import { renderCountdown } from "./countdown.js";
 
 /** `Priya - wagering` / `Priya - in`, the room's "who are we waiting on" strip. */
 function chips(
@@ -28,44 +29,6 @@ function chips(
   );
 }
 
-/**
- * The thirty seconds.
- *
- * The think music has always been the clock on the show, but a room that can
- * hear it still cannot tell whether there are twenty seconds left or three -
- * so it gets a number and a draining ring as well.
- *
- * Advisory, like the answer clock: it turns red and the sting plays, but
- * nothing is scored on it. The ruling stays the host's.
- */
-function renderFinalClock(
-  view: ClientView,
-  context: RenderContext,
-): HTMLElement {
-  const value = h("div", { class: "countdown__value", text: "" });
-  const fill = h("div", { class: "countdown__fill" });
-  const clock = h(
-    "div",
-    { class: "countdown countdown--wide" },
-    h("div", { class: "countdown__label", text: "Vrijeme za odgovor" }),
-    value,
-    h("div", { class: "countdown__bar" }, fill),
-  );
-
-  // The bar drains against the window this round actually got: Final writes for
-  // thirty seconds, a Daily Double for the twenty-five any clue gets.
-  context.countdown(
-    view.finalDueAt,
-    writingWindowMs(view.phase),
-    (left, progress) => {
-      value.textContent = left > 0 ? `${left.toFixed(1)}s` : "Vrijeme je!";
-      value.classList.toggle("countdown__value--urgent", left > 0 && left < 6);
-      fill.style.setProperty("--fill", String(progress));
-    },
-  );
-
-  return clock;
-}
 
 /**
  * A written round on the big screen - Final Jeopardy!, or a Daily Double.
@@ -88,6 +51,21 @@ export function renderWritten(
   if (view.phase === "finalWager" || view.phase === "dailyDoubleWager") {
     middle.append(
       h("div", { class: "final__category", text: written.category }),
+      /*
+       * The wager clock, on the screen the room is watching.
+       *
+       * The round cannot begin until every wager is in, so without this the
+       * room simply waited on whoever was slowest with nothing on screen to
+       * say so - or why it suddenly moved on. Running it out bets the minimum
+       * for anybody still deciding, which is worth being able to see coming.
+       */
+      renderCountdown(context, {
+        label: "Vrijeme za ulog",
+        deadline: view.wagerDueAt,
+        windowMs: wagerWindowMs(view.phase),
+        expired: "Ulog je gotov",
+        wide: true,
+      }),
       chips(
         view,
         (player) => Boolean(player.hasWagered),
@@ -116,7 +94,15 @@ export function renderWritten(
       );
     } else {
       middle.append(
-        renderFinalClock(view, context),
+        renderCountdown(context, {
+          label: "Vrijeme za odgovor",
+          deadline: view.finalDueAt,
+          // The bar drains against the window this round actually got: Final
+          // writes for thirty seconds, a Daily Double for a clue's twenty-five.
+          windowMs: writingWindowMs(view.phase),
+          expired: "Vrijeme je!",
+          wide: true,
+        }),
         chips(
           view,
           (player) => Boolean(player.hasResponded),

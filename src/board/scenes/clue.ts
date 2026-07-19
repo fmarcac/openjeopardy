@@ -15,31 +15,36 @@ import {
   BUZZ_WINDOW_MS,
 } from "../../shared/protocol.js";
 import type { ClientView } from "../../shared/views.js";
+import { renderCountdown } from "./countdown.js";
 import { clueOrigin } from "./grid.js";
 
-/** A labelled bar with a number over it, the shape both clue clocks share. */
-function meter(
-  label: string,
-  wide = false,
-): {
-  element: HTMLElement;
-  value: HTMLElement;
-  fill: HTMLElement;
-} {
-  const value = h("div", { class: "countdown__value", text: "" });
+/**
+ * The count-in to the buzzers going live.
+ *
+ * The only clock on the board that is *not* the shared component: the number is
+ * display type, sized against the viewport so a 3-2-1 fills the screen, and it
+ * counts in whole seconds rather than tenths because it is being read by a room
+ * rather than studied. It keeps the shared bar underneath it.
+ */
+function renderCountIn(
+  view: ClientView,
+  context: RenderContext,
+  wide: boolean,
+): { count: HTMLElement; meter: HTMLElement } {
+  const count = h("div", { class: "clue__count", text: "" });
   const fill = h("div", { class: "countdown__fill" });
-  const element = h(
+  const meter = h(
     "div",
     { class: ["countdown", wide && "countdown--wide"] },
-    h("div", { class: "countdown__label", text: label }),
-    value,
+    h("div", { class: "countdown__label", text: "Zvona se otvaraju" }),
     h("div", { class: "countdown__bar" }, fill),
   );
-  return { element, value, fill };
+  context.countdown(view.buzzOpensAt, BUZZ_ARM_MS, (left, progress) => {
+    count.textContent = left > 0 ? String(Math.ceil(left)) : "Sad!";
+    fill.style.setProperty("--fill", String(progress));
+  });
+  return { count, meter };
 }
-
-const setFill = (element: HTMLElement, progress: number) =>
-  element.style.setProperty("--fill", String(progress));
 
 /**
  * Who rang in, and how fast, on the clue screen itself.
@@ -102,7 +107,6 @@ function renderFooter(view: ClientView, context: RenderContext): HTMLElement {
 
   if (answering) {
     // Who is on the hook, and how long they have left to say something.
-    const clock = meter("Vrijeme za odgovor");
     footer.append(
       h("div", {
         class: [
@@ -114,46 +118,36 @@ function renderFooter(view: ClientView, context: RenderContext): HTMLElement {
         style: playerTint(answering.colorIndex),
         text: answering.name,
       }),
-      clock.element,
+      renderCountdown(context, {
+        label: "Vrijeme za odgovor",
+        deadline: view.answerDueAt,
+        windowMs: ANSWER_WINDOW_MS,
+        expired: "Vrijeme je!",
+      }),
     );
-    context.countdown(view.answerDueAt, ANSWER_WINDOW_MS, (left, progress) => {
-      clock.value.textContent = `${left.toFixed(1)}s`;
-      clock.value.classList.toggle("countdown__value--urgent", left < 5);
-      setFill(clock.fill, progress);
-    });
     return footer;
   }
 
   if (view.buzzArming) {
     // The count-in, so the room sees the exact instant the buzzers go live.
-    const count = h("div", { class: "clue__count", text: "" });
-    const fill = h("div", { class: "countdown__fill" });
-    footer.append(
-      count,
-      h(
-        "div",
-        { class: "countdown" },
-        h("div", { class: "countdown__label", text: "Zvona se otvaraju" }),
-        h("div", { class: "countdown__bar" }, fill),
-      ),
-    );
-    context.countdown(view.buzzOpensAt, BUZZ_ARM_MS, (left, progress) => {
-      count.textContent = left > 0 ? String(Math.ceil(left)) : "Sad!";
-      setFill(fill, progress);
-    });
+    const { count, meter } = renderCountIn(view, context, false);
+    footer.append(count, meter);
     return footer;
   }
 
   if (view.buzzersOpen) {
     // How long is left to ring in, as a number as well as a bar - ten seconds
     // is long enough that a bar alone stops being legible as "hurry up".
-    const clock = meter("Vrijeme za zvono", true);
-    footer.append(clock.element);
-    context.countdown(view.buzzClosesAt, BUZZ_WINDOW_MS, (left, progress) => {
-      clock.value.textContent = `${left.toFixed(1)}s`;
-      clock.value.classList.toggle("countdown__value--urgent", left < 3);
-      setFill(clock.fill, progress);
-    });
+    footer.append(
+      renderCountdown(context, {
+        label: "Vrijeme za zvono",
+        deadline: view.buzzClosesAt,
+        windowMs: BUZZ_WINDOW_MS,
+        expired: "Gotovo",
+        urgentAt: 3,
+        wide: true,
+      }),
+    );
   }
 
   return footer;
@@ -226,34 +220,20 @@ function renderBuyInClock(
   if (view.buzzArming) {
     // Number and bar, like every other clock - the clue's own count-in has
     // both, and this is the same moment.
-    const count = h("div", { class: "daily-double__count", text: "" });
-    const fill = h("div", { class: "countdown__fill" });
-    const wrap = h(
-      "div",
-      { class: "daily-double__counting" },
-      count,
-      h(
-        "div",
-        { class: "countdown countdown--wide" },
-        h("div", { class: "countdown__label", text: "Zvona se otvaraju" }),
-        h("div", { class: "countdown__bar" }, fill),
-      ),
-    );
-    context.countdown(view.buzzOpensAt, BUZZ_ARM_MS, (left, progress) => {
-      count.textContent = left > 0 ? String(Math.ceil(left)) : "Sad!";
-      setFill(fill, progress);
-    });
-    return wrap;
+    const { count, meter } = renderCountIn(view, context, true);
+    count.classList.add("daily-double__count");
+    return h("div", { class: "daily-double__counting" }, count, meter);
   }
 
   if (!view.buzzersOpen) return null;
-  const clock = meter("Vrijeme za ulaz", true);
-  context.countdown(view.buzzClosesAt, BUZZ_WINDOW_MS, (left, progress) => {
-    clock.value.textContent = `${left.toFixed(1)}s`;
-    clock.value.classList.toggle("countdown__value--urgent", left < 3);
-    setFill(clock.fill, progress);
+  return renderCountdown(context, {
+    label: "Vrijeme za ulaz",
+    deadline: view.buzzClosesAt,
+    windowMs: BUZZ_WINDOW_MS,
+    expired: "Gotovo",
+    urgentAt: 3,
+    wide: true,
   });
-  return clock.element;
 }
 
 /**

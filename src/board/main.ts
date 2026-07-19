@@ -37,7 +37,6 @@ import {
 } from "../client/surface.js";
 import type { GameEvent } from "../shared/protocol.js";
 import type { ClientView } from "../shared/views.js";
-import { renderCornerClock } from "./scenes/clock.js";
 import { renderClue, renderDailyDouble } from "./scenes/clue.js";
 import { renderWritten } from "./scenes/final.js";
 import {
@@ -187,20 +186,6 @@ function render(view: ClientView, context: RenderContext): Node {
     default:
       frame.append(shell(view, context));
   }
-
-  /*
-   * The corner clock, over everything.
-   *
-   * Appended last and positioned over the scene rather than placed inside one,
-   * because it belongs to the room rather than to any phase: it is the same
-   * corner in the lobby, on the board, under a clue and through Final, and
-   * that constancy is the whole point of it. Scenes keep their own clocks -
-   * the 3-2-1, the bar on a clue, the ring on a written round - and this one
-   * answers "how long have we got?" without the room having to know which
-   * scene it is looking at.
-   */
-  const corner = renderCornerClock(view, context);
-  if (corner) frame.append(corner);
 
   return frame;
 }

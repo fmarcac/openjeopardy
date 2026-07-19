@@ -72,39 +72,11 @@
 }
 
 /*
- * How long they have to choose: a number *and* a bar, like every other clock
- * in the game. The number says how long; the bar says how much is gone without
- * having to be read, which is what registers from across a room.
+ * The clock rides inside the card, so its bar is sized to the card rather than
+ * to the empty screen a clue's clock has to itself.
  */
-.on-deck__timer {
-  display: grid;
-  gap: 0.25rem;
-  justify-items: center;
-  min-width: clamp(5rem, 12vw, 11rem);
-}
-
-.on-deck__clock {
-  font-family: var(--font-board);
-  font-weight: 800;
-  font-size: clamp(1.3rem, 2.6vw, 2.6rem);
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  color: var(--gold);
-  text-shadow: var(--shadow-hard);
-}
-
-.on-deck__bar {
-  width: 100%;
-  height: 0.4rem;
-}
-
-.on-deck__clock--urgent {
-  color: var(--signal);
-  text-shadow: 0.055em 0.055em 0 var(--signal-dim);
-}
-
-.on-deck__timer--urgent .countdown__fill {
-  background: var(--signal);
+.on-deck .countdown__bar {
+  width: clamp(6rem, 14vw, 14rem);
 }
 
 /*

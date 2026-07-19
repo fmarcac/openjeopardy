@@ -1,6 +1,7 @@
 /** The board itself: the grid of tiles, and whose turn it is to pick. */
 
 import { h, isNew } from "../../client/dom.js";
+import { renderCountdown } from "./countdown.js";
 import { money, playerTint } from "../../client/format.js";
 import type { RenderContext } from "../../client/surface.js";
 import { PICK_WARNING_MS, PICK_WINDOW_MS } from "../../shared/protocol.js";
@@ -119,11 +120,12 @@ export function renderShowcase(view: ClientView): HTMLElement {
  * host ends up repeating it before every single clue.
  */
 /**
- * The seconds left to choose - a number *and* a bar, like every other clock.
+ * The seconds left to choose, in the same clock the rest of the board uses.
  *
- * A number says how long; a bar says how much of it is gone without being read.
- * Across a room the bar is what registers in peripheral vision, so a clock with
- * only one of the two is half a clock.
+ * The whole card reddens with it, not just the number: this is the one thing in
+ * the game that takes a turn away from somebody who has not done anything, and
+ * a small figure changing colour in the corner of a card is not enough warning
+ * for that. The room hears a cue at the same instant.
  */
 function renderPickClock(
   view: ClientView,
@@ -131,29 +133,14 @@ function renderPickClock(
   card: HTMLElement,
 ): HTMLElement | null {
   if (view.pickDueAt === null) return null;
-
-  const value = h("div", { class: "on-deck__clock", text: "" });
-  const fill = h("div", { class: "countdown__fill" });
-  const clock = h(
-    "div",
-    { class: "on-deck__timer" },
-    value,
-    h("div", { class: "countdown__bar on-deck__bar" }, fill),
-  );
-
-  context.countdown(view.pickDueAt, PICK_WINDOW_MS, (left, progress) => {
-    value.textContent = `${left.toFixed(1)}s`;
-    // The warning window, matching the cue the room hears at the same moment.
-    const urgent = left * 1000 < PICK_WARNING_MS;
-    value.classList.toggle("on-deck__clock--urgent", urgent);
-    clock.classList.toggle("on-deck__timer--urgent", urgent);
-    // The card itself, not just the number - this is the whole strip going red
-    // rather than a small figure changing colour in the corner of it.
-    card.classList.toggle("on-deck--urgent", urgent);
-    fill.style.setProperty("--fill", String(progress));
+  return renderCountdown(context, {
+    label: "Vrijeme za odabir",
+    deadline: view.pickDueAt,
+    windowMs: PICK_WINDOW_MS,
+    expired: "Predaja",
+    urgentAt: PICK_WARNING_MS / 1000,
+    alsoUrgent: [[card, "on-deck--urgent"]],
   });
-
-  return clock;
 }
 
 export function renderOnTheClock(
