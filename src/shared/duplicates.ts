@@ -9,15 +9,17 @@
  *     purposes: a group that has already been asked what the capital of Japan
  *     is does not want it again from another angle, and the deduplicated bank
  *     is the whole promise of the ledger.
- *   **near** - different text, high content overlap. The failure mode of a
- *     *generated* bank is not the same sentence twice; it is the same fact
- *     asked twice in different words, which an exact key sails straight past.
+ *   **near** - different text *and* different answer text, but high content
+ *     overlap: the same fact reached two ways, which an exact key sails
+ *     straight past. `Drugi svjetski rat` and `II. svjetski rat` are the shape
+ *     of it. Anything landing on an identical answer key is reported as
+ *     `answer` instead, since that pass runs first.
  *
  * Duplicate **categories are fine** and are never reported. A good category
  * deserves a second outing - it just has to bring new questions.
  */
 
-import { answerKey, clueKey, similarity } from "./text.js";
+import { answerKey, clueKey, similarity, stem } from "./text.js";
 
 export type DuplicateKind = "clue" | "answer" | "near";
 
@@ -75,11 +77,10 @@ export interface DuplicateOptions {
 /**
  * Find every duplicate in a set of clues.
  *
- * Exact kinds are found by hashing, so they cost one pass. Near-duplicates need
- * pairwise comparison, which is quadratic - so it is bucketed by answer key
- * first, on the reasoning that two clues asking the same fact in different
- * words almost always land on the same answer. That turns the quadratic term
- * into the size of a bucket rather than the size of the bank.
+ * The exact kinds are found by hashing, one pass each, and they run first - so
+ * anything with an identical clue or answer key is claimed before the near pass
+ * ever sees it. The near pass then handles what is left, bucketed by answer
+ * word so it stays cheap.
  */
 export function findDuplicates(
   clues: readonly DuplicateCandidate[],
@@ -123,19 +124,39 @@ export function findDuplicates(
 
   if (options.skipNear) return duplicates;
 
-  // Near-duplicates, bucketed so this does not become a full pairwise sweep of
-  // the bank. Two clues asking the same fact in different words nearly always
-  // share an answer; anything that does not is out of reach here by design.
+  /*
+   * Near-duplicates.
+   *
+   * Comparing every clue with every other one is quadratic in the size of the
+   * bank, so candidates are bucketed first and only compared within a bucket.
+   * The bucket key is every content word of the answer, not just the first:
+   * keying on the first token alone meant `Drugi svjetski rat` and
+   * `II. svjetski rat` never met, which is exactly the pair worth catching.
+   * A clue in several buckets is fine - the `seen` set stops it being compared
+   * against the same partner twice.
+   *
+   * Note this pass only ever sees clues the exact passes did not already claim,
+   * so two clues with an identical answer key are reported as `answer` rather
+   * than reaching here. `near` is for the same fact reached by different
+   * wording *and* different answer text.
+   */
   const buckets = new Map<string, DuplicateCandidate[]>();
   for (const candidate of clues) {
     if (dropped.has(candidate.id)) continue;
-    const key = answerKey(candidate.answer).split(" ")[0] ?? "";
-    if (!key) continue;
-    const bucket = buckets.get(key);
-    if (bucket) bucket.push(candidate);
-    else buckets.set(key, [candidate]);
+    const keys = new Set(
+      answerKey(candidate.answer)
+        .split(" ")
+        .filter((word) => word.length >= 3)
+        .map(stem),
+    );
+    for (const key of keys) {
+      const bucket = buckets.get(key);
+      if (bucket) bucket.push(candidate);
+      else buckets.set(key, [candidate]);
+    }
   }
 
+  const seen = new Set<string>();
   for (const bucket of buckets.values()) {
     if (bucket.length < 2) continue;
     for (let i = 0; i < bucket.length; i += 1) {
@@ -144,6 +165,12 @@ export function findDuplicates(
       for (let j = i + 1; j < bucket.length; j += 1) {
         const b = bucket[j]!;
         if (dropped.has(b.id)) continue;
+
+        // A pair sharing several answer words lands in several buckets.
+        const pair = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
+        if (seen.has(pair)) continue;
+        seen.add(pair);
+
         const score = similarity(a.clue, b.clue);
         if (score < threshold) continue;
         const [keep, drop] = preferred(a, b);
