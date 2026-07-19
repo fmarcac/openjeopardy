@@ -84,6 +84,10 @@
   text-transform: uppercase;
   color: var(--ink);
   background: var(--player-color, var(--gold));
+}
+
+/* Only the name that just arrived - see `arrivals` in `client/dom.ts`. */
+.lobby__player--enter {
   animation: slam 300ms var(--ease-settle);
 }
 
@@ -106,6 +110,10 @@
   gap: 1rem;
   text-align: center;
   background: linear-gradient(180deg, var(--board-top), var(--board-bottom));
+}
+
+/* Once, when the card goes up - not again on every state push behind it. */
+.round-card--enter {
   animation: dd-in 380ms var(--ease-settle);
 }
 

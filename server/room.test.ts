@@ -847,25 +847,26 @@ describe("a Daily Double, over the wire", () => {
  * that the two things auto mode must never do to a host still hold.
  */
 describe("auto mode", () => {
-  it("carries the room from a pick to open buzzers with no host input", async () => {
-    const { host, phone } = await setUpGame();
+  /*
+   * The three things auto mode never does for the host: pick a square, open
+   * the buzzers, rule on an answer. This is the middle one - it waits, however
+   * long the host takes over the sentence.
+   */
+  it("leaves opening the buzzers to the host, however long they read for", async () => {
+    const { host } = await setUpGame();
     host.send({ type: "host", action: { type: "setAutoMode", on: true } });
     await settle();
     expect(host.view.autoMode).toBe(true);
 
     host.send({ type: "host", action: { type: "pickClue", clueId: "r0c0q0" } });
-    await settle();
-    // Nothing yet - the clue is being read aloud.
+    await settle(6_000);
     expect(host.view.buzzArming).toBe(false);
     expect(host.view.buzzersOpen).toBe(false);
 
-    // The demo's first clue is 14 words, so about 4.9s of reading before the
-    // count-in starts - and nobody has touched anything.
-    await settle(5_400);
-    expect(host.view.buzzArming).toBe(true);
-    await settle(BUZZ_ARM_MS + 200);
+    // And when they do, the rest of the clue runs itself.
+    host.send({ type: "host", action: { type: "openBuzzers" } });
+    await settle(BUZZ_ARM_MS + 300);
     expect(host.view.buzzersOpen).toBe(true);
-    expect(phone.view.me?.canBuzz).toBe(true);
   }, 20_000);
 
   /** The one thing it must never do: click past the host's ruling. */

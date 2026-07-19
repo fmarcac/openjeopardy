@@ -34,13 +34,22 @@ export const ANSWER_WINDOW_MS = 25_000;
  * How long the player holding the board has to choose a square.
  *
  * The pick sits on a player's phone now, which means the night can stop dead
- * because somebody put theirs down. Ten seconds is long enough to read six
- * categories and short enough that nobody notices it is there. Running out
+ * because somebody put theirs down. Fifteen seconds is long enough to read six
+ * categories and pick one without being rushed. Running out
  * rolls the board on to somebody else (`passPick`) rather than choosing a
  * square for them, which would only leave the turn with a player who is not at
  * their phone and make the room wait on them twice.
  */
-export const PICK_WINDOW_MS = 10_000;
+export const PICK_WINDOW_MS = 15_000;
+/**
+ * How long before the pick clock runs out that the room is warned.
+ *
+ * Five seconds is enough to react to and short enough that it is not simply a
+ * second clock. The warning exists because losing a turn is the only thing in
+ * the game that takes something away without the player doing anything, and
+ * that must never arrive from nowhere.
+ */
+export const PICK_WARNING_MS = 5_000;
 
 // --- The early-press handicap ------------------------------------------------
 

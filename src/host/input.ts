@@ -56,6 +56,7 @@ export const BINDINGS = {
   wrong: { keyboard: "n", gamepad: "RB", label: "wrong" },
   reveal: { keyboard: "r", gamepad: "Y", label: "reveal" },
   nobody: { keyboard: "r", gamepad: "B", label: "nobody got it" },
+  skip: { keyboard: "s", gamepad: "B", label: "skip to the board" },
   nextCategory: { keyboard: "space", gamepad: "A", label: "next category" },
   pick: { keyboard: "click", gamepad: "D-pad + A", label: "choose a square" },
 } as const satisfies Record<string, Binding>;

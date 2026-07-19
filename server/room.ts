@@ -23,6 +23,7 @@ import { Simulation, type SimulationRoom } from "./simulation.js";
 import {
   applyEarlyPress,
   initialState,
+  PICK_WARNING_MS,
   reduce,
   EARLY_PRESS_SLOP_MS,
   NO_EARLY_PRESSES,
@@ -58,6 +59,8 @@ type TimerName =
   | "finalThink"
   /** The player holding the board running out of time to choose. */
   | "pick"
+  /** And the shout before it, while there is still time to act on it. */
+  | "pickWarning"
   /** Auto mode's own beat: the next thing the room does to itself. */
   | "auto"
   /** Auto mode's backstop against a player who never wagers. */
@@ -168,6 +171,13 @@ export class Room {
         this.dispatch({ type: "submitWager", playerId, amount, at: Date.now() }),
       finalResponse: (playerId, response) =>
         this.dispatch({ type: "submitWrittenResponse", playerId, response }),
+      // The same check a phone's pick goes through: the board belongs to
+      // whoever holds it, and a bot is not exempt from that.
+      pickClue: (playerId, clueId) => {
+        if (this.state.phase !== "board") return;
+        if (this.state.controlPlayerId !== playerId) return;
+        this.handleHostAction(null, { type: "pickClue", clueId });
+      },
     };
   }
 
@@ -627,6 +637,9 @@ export class Room {
     const { nextPickerId } = this.drawNextPicker();
     if (!nextPickerId) return;
     this.dispatch({ type: "passPick", nextPickerId, at: Date.now() });
+    // Announced, not just done. Taking a turn away silently is how an argument
+    // starts; every surface gets to mark it.
+    this.broadcastEvent({ kind: "pickPassed", playerId: nextPickerId });
   }
 
   // --- Auto mode ------------------------------------------------------------
@@ -806,8 +819,14 @@ export class Room {
     if (before.pickDueAt !== after.pickDueAt) {
       this.clearTimer("pick");
       if (after.pickDueAt !== null) {
-        this.setTimer("pick", Math.max(0, after.pickDueAt - Date.now()), () =>
-          this.passTheBoard(),
+        const left = Math.max(0, after.pickDueAt - Date.now());
+        this.setTimer("pick", left, () => this.passTheBoard());
+        // Telegraphed: the room is told it is about to happen while there is
+        // still time to do something about it.
+        this.setTimer(
+          "pickWarning",
+          Math.max(0, left - PICK_WARNING_MS),
+          () => this.broadcastEvent({ kind: "pickWarning" }),
         );
       }
     }

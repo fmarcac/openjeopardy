@@ -17,7 +17,6 @@ import {
   AUTO_MISSED_MS,
   AUTO_QUICK_MS,
   nextAutoStep,
-  readingTimeMs,
 } from "./auto.js";
 import { parseGame } from "../src/shared/schema.js";
 import {
@@ -62,46 +61,21 @@ function onBoard(): GameState {
   );
 }
 
-describe("reading time", () => {
-  it("scales with the length of the clue", () => {
-    const short = readingTimeMs("Ovo je glavni grad Francuske.");
-    const long = readingTimeMs(
-      "Ovaj hrvatski knjizevnik napisao je roman Povratak Filipa Latinovicza, objavljen tisucu devetsto trideset druge godine.",
-    );
-    expect(long).toBeGreaterThan(short);
-  });
-
-  /*
-   * Floored and capped at both ends. A fixed delay is wrong twice over - it
-   * opens the buzzers over a long clue still being read, and leaves the room
-   * waiting on a five-word one - but an unbounded one is worse.
-   */
-  it("never drops below three seconds, however short the clue", () => {
-    expect(readingTimeMs("Pariz?")).toBeGreaterThanOrEqual(3_000);
-    expect(readingTimeMs("")).toBeGreaterThanOrEqual(3_000);
-  });
-
-  it("never stalls the board on a pathological clue", () => {
-    expect(readingTimeMs("rijec ".repeat(400))).toBeLessThanOrEqual(12_000);
-  });
-});
-
 describe("what auto mode does next", () => {
   it("waits for the host on a live board - that is their one job", () => {
     expect(nextAutoStep(onBoard())).toBeNull();
   });
 
-  it("reads a fresh clue, then calls for buzzers", () => {
-    const state = run(onBoard(), { type: "pickClue", clueId: "r0c0q0" });
-    const step = nextAutoStep(state);
-    expect(step?.action.type).toBe("openBuzzers");
-    expect(step?.delayMs).toBeGreaterThanOrEqual(3_000);
-  });
-
-  it("keeps its hands off a count-in or an open buzz window", () => {
+  /*
+   * A live clue is the host's from end to end. Opening the buzzers on a timer
+   * scaled to the clue's length is a guess at how fast somebody reads aloud,
+   * and being wrong either talks over them or leaves the room waiting.
+   */
+  it("leaves a live clue entirely to the host", () => {
     let state = run(onBoard(), { type: "pickClue", clueId: "r0c0q0" });
+    expect(nextAutoStep(state)).toBeNull();
+
     state = reduce(state, { type: "openBuzzers", at: 0 });
-    // Those already run on the room's own timers; a second clock would race it.
     expect(nextAutoStep(state)).toBeNull();
     state = reduce(state, { type: "openBuzzersNow", at: 0 });
     expect(nextAutoStep(state)).toBeNull();

@@ -7,8 +7,10 @@ import { audio } from "../audio/cues.js";
 import { h } from "../client/dom.js";
 import { money, playerTint } from "../client/format.js";
 import type { RenderContext } from "../client/surface.js";
+import { vibrate } from "../client/clock.js";
 import {
   ANSWER_WINDOW_MS,
+  PICK_WARNING_MS,
   PICK_WINDOW_MS,
   writingWindowMs,
 } from "../shared/rules.js";
@@ -202,9 +204,18 @@ export function renderPicker(
   // on to somebody else, so it says so rather than just running to zero.
   const clock = h("div", { class: "pick__clock", text: "" });
   const meter = h("div", { class: "pick__meter" });
+  // One buzz in the hand as the warning window opens - the phone is the only
+  // one of the three screens that can reach somebody who is looking away.
+  let warned = false;
   context.countdown(view.pickDueAt, PICK_WINDOW_MS, (left, progress) => {
     clock.textContent = left > 0 ? `${left.toFixed(1)}s` : "Passing it on";
-    clock.classList.toggle("pick__clock--urgent", left > 0 && left < 4);
+    const urgent = left > 0 && left * 1000 < PICK_WARNING_MS;
+    clock.classList.toggle("pick__clock--urgent", urgent);
+    meter.classList.toggle("pick__meter--urgent", urgent);
+    if (urgent && !warned) {
+      warned = true;
+      vibrate([40, 60, 40]);
+    }
     meter.style.setProperty("--fill", String(progress));
   });
 

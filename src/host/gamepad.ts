@@ -9,7 +9,7 @@
  *   A                   pick the selected square, or carry on
  *   LB                  correct
  *   RB                  wrong
- *   B                   nobody got it - end the clue and put the answer up
+ *   B                   nobody got it, or skip the rest of the showcase
  *   Y                   reveal the answer
  *
  * Two things make this work rather than merely exist:
@@ -117,10 +117,21 @@ export function actionForButton(
       if (canJudgeWritten(view)) return { type: "judgeWritten", correct: false };
       return null;
 
-    // Nobody had it. Ends the clue with the answer up and nobody scored, which
-    // is the same transition as revealing it - but only offered when there is
-    // nobody on the hook, because with a player answering it is a ruling.
+    /*
+     * B is "we are done with this bit", which means two things depending on
+     * where the room is.
+     *
+     * On a clue: nobody had it. Ends it with the answer up and nobody scored -
+     * the same transition as revealing it, but only offered when there is
+     * nobody on the hook, because with a player answering it is a ruling.
+     *
+     * In the opening: skip the rest of the category showcase. A room that has
+     * played before does not need six categories read to it, and A walking
+     * them one at a time was the only way past it.
+     */
     case BUTTON.b:
+      if (view.phase === "intro" || view.phase === "categoryReveal")
+        return { type: "skipReveal" };
       return canRevealAnswer(view) && !canJudge(view)
         ? { type: "revealAnswer" }
         : null;

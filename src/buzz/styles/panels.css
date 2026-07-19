@@ -180,6 +180,17 @@
 
 .pick__clock--urgent {
   color: var(--danger);
+  animation: pick-urgent 500ms ease-in-out infinite alternate;
+}
+
+@keyframes pick-urgent {
+  to {
+    opacity: 0.5;
+  }
+}
+
+.pick__meter--urgent {
+  background: var(--danger);
 }
 
 .pick__meter {

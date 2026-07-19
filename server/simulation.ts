@@ -29,6 +29,8 @@ export interface SimulationRoom {
   buzz(playerId: string, pressedAt: number): void;
   wager(playerId: string, amount: number): void;
   finalResponse(playerId: string, response: string): void;
+  /** Choose a square, the way the phone holding the board does. */
+  pickClue(playerId: string, clueId: string): void;
 }
 
 /**
@@ -76,6 +78,8 @@ export class Simulation {
   private timers = new Set<NodeJS.Timeout>();
   /** The clue the bots have already raced, so a re-render never re-buzzes. */
   private racedClueId: string | null = null;
+  /** The turn a pick has already been scheduled for: `holder:deadline`. */
+  private pickedFor: string | null = null;
   private wageredFor = new Set<string>();
   private respondedFor = new Set<string>();
 
@@ -131,8 +135,22 @@ export class Simulation {
   react(before: GameState, after: GameState): void {
     if (this.bots.length === 0) return;
 
-    // The buzzers just went live: everybody who fancies it races.
+    // The buzzers just went live: everybody who fancies it races. On a Daily
+    // Double that is a buy-in rather than a race, which needs no special case
+    // here - it is the same press through the same door.
     if (!before.buzzersOpen && after.buzzersOpen) this.race(after);
+
+    /*
+     * A bot holding the board has to choose a square.
+     *
+     * Checked before the phase guard below, because the board can change hands
+     * without the phase changing at all: running the pick clock out rolls it on
+     * to somebody else. Without this, test mode stalls the moment a bot is
+     * given the board - the clock rolls it from bot to bot forever and no clue
+     * is ever played.
+     */
+    if (after.phase === "board") this.pickFor(after);
+    else this.pickedFor = null;
 
     // A clue ended - forget the race so the next one runs fresh, and forget
     // last round's wagers and answers: a Daily Double is a written round now,
@@ -152,6 +170,36 @@ export class Simulation {
     if (after.phase === "finalWager") this.wagerFinal(after);
     if (after.phase === "finalClue" || after.phase === "dailyDoubleClue")
       this.answerFinal(after);
+  }
+
+  /**
+   * Choose a square, if the bot holding the board has not been asked to yet.
+   *
+   * Keyed on the holder *and* their deadline, so a board rolled on to the next
+   * player schedules a fresh pick rather than being mistaken for the same turn.
+   */
+  private pickFor(state: GameState): void {
+    const holder = state.controlPlayerId;
+    if (!holder || !this.bots.some((bot) => bot.id === holder)) return;
+
+    const turn = `${holder}:${state.pickDueAt}`;
+    if (this.pickedFor === turn) return;
+    this.pickedFor = turn;
+
+    // Comfortably inside the pick clock: a bot that let it run out would be
+    // testing the timeout rather than the game.
+    this.later(between(1200, 4000), () => {
+      const now = this.room.state;
+      if (now.phase !== "board" || now.controlPlayerId !== holder) return;
+
+      const round = now.game?.rounds[now.roundIndex];
+      if (!round) return;
+      const unplayed = round.categories
+        .flatMap((category) => category.clues)
+        .filter((clue) => !now.playedClueIds.includes(clue.id));
+      const clue = unplayed[Math.floor(Math.random() * unplayed.length)];
+      if (clue) this.room.pickClue(holder, clue.id);
+    });
   }
 
   private race(state: GameState): void {

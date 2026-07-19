@@ -274,6 +274,38 @@ export class AudioEngine {
     });
   }
 
+  /**
+   * The pick clock is nearly out.
+   *
+   * Two rising ticks, quiet and quick. It has to be noticed without being
+   * alarming: the player has five seconds and something to do with them, so
+   * this is a tap on the shoulder rather than the horn.
+   */
+  pickWarning(): void {
+    this.tone({ freq: n("A4"), dur: 0.06, type: "sine", gain: 0.12 });
+    this.tone({ freq: n("E5"), at: 0.14, dur: 0.06, type: "sine", gain: 0.12 });
+  }
+
+  /**
+   * The board was taken off somebody and handed on.
+   *
+   * A falling pair - the shape of something being set down - followed by the
+   * chime that says somebody else has it now. Distinct from the lockout buzz,
+   * which is a punishment; this is a handover.
+   */
+  pickPassed(): void {
+    this.tone({ freq: n("E5"), dur: 0.1, type: "triangle", gain: 0.16 });
+    this.tone({
+      freq: n("A4"),
+      at: 0.09,
+      dur: 0.16,
+      type: "triangle",
+      gain: 0.16,
+      glideTo: 220,
+    });
+    this.tone({ freq: n("D5"), at: 0.3, dur: 0.22, type: "sine", gain: 0.14 });
+  }
+
   /** The buzzers just opened. Barely there - a cue, not an event. */
   buzzersOpen(): void {
     this.tone({ freq: n("D5"), dur: 0.07, type: "sine", gain: 0.1 });

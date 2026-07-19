@@ -98,6 +98,11 @@ const CUES: Record<GameEvent["kind"], () => void> = {
   clueOpened: () => audio.clueOpened(),
   buzzersOpen: () => audio.buzzersOpen(),
   timeUp: () => audio.timeUp(),
+  // Losing a turn is the only thing here that takes something away without the
+  // player doing anything, so the room hears both halves of it: the warning
+  // while there is still time to act, and the handover itself.
+  pickWarning: () => audio.pickWarning(),
+  pickPassed: () => audio.pickPassed(),
   lockout: () => audio.lockout(),
   roundEnd: () => audio.roundEnd(),
   gameOver: () => audio.gameOver(),

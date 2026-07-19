@@ -171,7 +171,15 @@ export function renderClue(
     body.append(h("img", { class: "clue__media", src: clue.image, alt: "" }));
   body.append(h("div", { class: "clue__text", text: clue.text }));
   if (clue.answer)
-    body.append(h("div", { class: "clue__answer", text: clue.answer }));
+    body.append(
+      h("div", {
+        class: [
+          "clue__answer",
+          isNew("clue-answer", clue.id) && "clue__answer--enter",
+        ],
+        text: clue.answer,
+      }),
+    );
   if (clue.audio)
     body.append(
       h("audio", { src: clue.audio, autoplay: "true", controls: "true" }),
@@ -216,11 +224,26 @@ function renderBuyInClock(
   context: RenderContext,
 ): HTMLElement | null {
   if (view.buzzArming) {
+    // Number and bar, like every other clock - the clue's own count-in has
+    // both, and this is the same moment.
     const count = h("div", { class: "daily-double__count", text: "" });
-    context.countdown(view.buzzOpensAt, BUZZ_ARM_MS, (left) => {
+    const fill = h("div", { class: "countdown__fill" });
+    const wrap = h(
+      "div",
+      { class: "daily-double__counting" },
+      count,
+      h(
+        "div",
+        { class: "countdown countdown--wide" },
+        h("div", { class: "countdown__label", text: "Zvona se otvaraju" }),
+        h("div", { class: "countdown__bar" }, fill),
+      ),
+    );
+    context.countdown(view.buzzOpensAt, BUZZ_ARM_MS, (left, progress) => {
       count.textContent = left > 0 ? String(Math.ceil(left)) : "Sad!";
+      setFill(fill, progress);
     });
-    return count;
+    return wrap;
   }
 
   if (!view.buzzersOpen) return null;

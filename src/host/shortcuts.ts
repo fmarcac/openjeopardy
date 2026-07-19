@@ -38,6 +38,11 @@ function actionFor(key: string, view: ClientView): HostAction | null {
       return null;
     case "r":
       return canRevealAnswer(view) ? { type: "revealAnswer" } : null;
+    // Same key as the controller's B, and the same two meanings.
+    case "s":
+      return view.phase === "intro" || view.phase === "categoryReveal"
+        ? { type: "skipReveal" }
+        : null;
     default:
       return null;
   }

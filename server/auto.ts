@@ -2,13 +2,16 @@
  * Auto mode: the room hosting itself.
  *
  * With this on, the host is never asked to press Continue, Reveal, or Back to
- * the board. Their whole job becomes two things: pick a square, and say whether
- * a spoken answer was right. Everything between those - opening the buzzers,
- * showing the clue, letting an answer land, moving on - happens on a clock.
+ * the board. Their whole job becomes three things: pick a square, open the
+ * buzzers when they have finished reading, and say whether a spoken answer was
+ * right. Everything between those happens on a clock.
  *
- * Judging is deliberately *not* automated. A player says their answer out loud;
- * no server can hear it. Auto mode removes the buttons that only ever meant
- * "yes, carry on", which is all of them except the ruling.
+ * The three that are left are the three no clock can do. Judging needs somebody
+ * who can hear the answer. Opening the buzzers needs somebody who knows they
+ * have finished the sentence - a timer scaled to the length of a clue is a
+ * guess at reading pace, and being wrong either talks over the host or leaves
+ * the room waiting. Auto mode removes the buttons that only ever meant "yes,
+ * carry on"; those three never meant that.
  *
  * This file is pure. It maps a state to "what happens next, and how long from
  * now", and `room.ts` owns the timer that runs it - the same split the reducer
@@ -16,12 +19,7 @@
  * unit-testable without a single timer.
  */
 
-import {
-  activeClue,
-  revealOrder,
-  type Action,
-  type GameState,
-} from "../src/shared/rules.js";
+import { revealOrder, type Action, type GameState } from "../src/shared/rules.js";
 
 /**
  * How long the room sits on something before moving itself on.
@@ -42,24 +40,6 @@ export const AUTO_QUICK_MS = 2_000;
  * could have bet is a bad outcome - just a better one than a stalled night.
  */
 export const AUTO_WAGER_GRACE_MS = 45_000;
-
-/** Reading pace, for working out how long a clue takes to say out loud. */
-const MS_PER_WORD = 350;
-const MIN_READ_MS = 3_000;
-const MAX_READ_MS = 12_000;
-
-/**
- * How long to leave a clue on screen before the buzzers arm.
- *
- * Scaled by length rather than fixed, because a fixed delay is wrong at both
- * ends: it either opens the buzzers over the top of a long clue still being
- * read, or leaves the room waiting on a five-word one. Floored and capped so a
- * pathological clue cannot stall or rush the board.
- */
-export function readingTimeMs(text: string): number {
-  const words = text.trim().split(/\s+/).filter(Boolean).length;
-  return Math.min(MAX_READ_MS, Math.max(MIN_READ_MS, words * MS_PER_WORD));
-}
 
 /** Somebody rang in and was not subsequently ruled wrong. */
 function someoneGotIt(state: GameState): boolean {
@@ -93,19 +73,19 @@ export function nextAutoStep(state: GameState): AutoStep | null {
     case "board":
       return null;
 
-    case "clue": {
-      // Somebody is on the hook: the host is about to rule. Their call.
-      if (state.answeringPlayerId) return null;
-      // The count-in and the buzz window already run on their own timers.
-      if (state.buzzArming || state.buzzersOpen) return null;
-      const clue = activeClue(state);
-      if (!clue) return null;
-      // Fresh on screen, or reopened after a wrong answer: read it, then arm.
-      return {
-        action: { type: "openBuzzers" },
-        delayMs: readingTimeMs(clue.clue),
-      };
-    }
+    /*
+     * A live clue is the host's, from end to end.
+     *
+     * Opening the buzzers used to happen on a timer scaled to the length of the
+     * clue, which is a guess at how fast somebody reads aloud - and being wrong
+     * either talks over the host or leaves the room waiting. The host knows
+     * when they have finished the sentence, and nobody else does.
+     *
+     * So auto mode asks for three things across a whole game: pick a square,
+     * open the buzzers, rule on the answer. Everything between them is a clock.
+     */
+    case "clue":
+      return null;
 
     case "clueResolved":
       return {

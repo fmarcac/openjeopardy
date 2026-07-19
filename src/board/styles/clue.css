@@ -110,6 +110,10 @@
   text-transform: uppercase;
   color: var(--gold-bright);
   text-shadow: var(--shadow-hard);
+}
+
+/* Rises when the answer goes up, not every time a score moves behind it. */
+.clue__answer--enter {
   animation: rise 320ms var(--ease-out) backwards;
 }
 
@@ -371,6 +375,12 @@
 
 .daily-double__waiting {
   color: var(--parchment-dim);
+}
+
+.daily-double__counting {
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
 }
 
 /* The count-in to the buy-in opening, at the same weight the clue's is. */

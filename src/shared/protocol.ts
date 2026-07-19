@@ -115,6 +115,15 @@ export type GameEvent =
   | { kind: "roundEnd" }
   | { kind: "finalThink" }
   | { kind: "lockout"; playerId: string }
+  /**
+   * The board was taken off somebody who ran the pick clock out, and handed to
+   * `playerId`. Worth an event rather than being left to the state push: it is
+   * the one thing in the game that takes a turn away, and a turn that vanishes
+   * without a noise is a turn somebody argues about.
+   */
+  | { kind: "pickPassed"; playerId: string }
+  /** The pick clock is nearly out. Fired once, a few seconds before it is. */
+  | { kind: "pickWarning" }
   | { kind: "gameOver" };
 
 // --- Shared timing ----------------------------------------------------------
@@ -133,6 +142,7 @@ export {
   BUZZ_GRACE_MS,
   BUZZ_WINDOW_MS,
   FINAL_THINK_MS,
+  PICK_WARNING_MS,
   PICK_WINDOW_MS,
   writingWindowMs,
 } from "./rules.js";

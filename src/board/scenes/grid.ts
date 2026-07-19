@@ -3,7 +3,7 @@
 import { h, isNew } from "../../client/dom.js";
 import { money, playerTint } from "../../client/format.js";
 import type { RenderContext } from "../../client/surface.js";
-import { PICK_WINDOW_MS } from "../../shared/protocol.js";
+import { PICK_WARNING_MS, PICK_WINDOW_MS } from "../../shared/protocol.js";
 import type { ClientView } from "../../shared/views.js";
 
 /**
@@ -41,6 +41,11 @@ export function renderGrid(
       class: [
         "column",
         state === "current" && "column--current",
+        // Only when the showcase actually reaches this one: the board is
+        // rebuilt on every state push and the drop would replay each time.
+        state === "current" &&
+          isNew("showcase", String(showcase?.index)) &&
+          "column--current--enter",
         state === "pending" && "column--pending",
       ],
       style: { "--rows": String(rows), "--col": String(columnIndex) },
@@ -116,18 +121,42 @@ export function renderShowcase(view: ClientView): HTMLElement {
  * from where the camera is; here it has to be said out loud on screen, or the
  * host ends up repeating it before every single clue.
  */
-/** The seconds left to choose, or nothing when no clock is running. */
+/**
+ * The seconds left to choose - a number *and* a bar, like every other clock.
+ *
+ * A number says how long; a bar says how much of it is gone without being read.
+ * Across a room the bar is what registers in peripheral vision, so a clock with
+ * only one of the two is half a clock.
+ */
 function renderPickClock(
   view: ClientView,
   context: RenderContext,
+  card: HTMLElement,
 ): HTMLElement | null {
   if (view.pickDueAt === null) return null;
-  const value = h("span", { class: "on-deck__clock", text: "" });
-  context.countdown(view.pickDueAt, PICK_WINDOW_MS, (left) => {
+
+  const value = h("div", { class: "on-deck__clock", text: "" });
+  const fill = h("div", { class: "countdown__fill" });
+  const clock = h(
+    "div",
+    { class: "on-deck__timer" },
+    value,
+    h("div", { class: "countdown__bar on-deck__bar" }, fill),
+  );
+
+  context.countdown(view.pickDueAt, PICK_WINDOW_MS, (left, progress) => {
     value.textContent = `${left.toFixed(1)}s`;
-    value.classList.toggle("on-deck__clock--urgent", left < 4);
+    // The warning window, matching the cue the room hears at the same moment.
+    const urgent = left * 1000 < PICK_WARNING_MS;
+    value.classList.toggle("on-deck__clock--urgent", urgent);
+    clock.classList.toggle("on-deck__timer--urgent", urgent);
+    // The card itself, not just the number - this is the whole strip going red
+    // rather than a small figure changing colour in the corner of it.
+    card.classList.toggle("on-deck--urgent", urgent);
+    fill.style.setProperty("--fill", String(progress));
   });
-  return value;
+
+  return clock;
 }
 
 export function renderOnTheClock(
@@ -146,25 +175,44 @@ export function renderOnTheClock(
     );
   }
 
-  return h(
+  /*
+   * Whose turn it is, at the size the question deserves.
+   *
+   * This was a caption - a small grey label and a name barely larger than it -
+   * for the one fact the room needs while nothing is happening. The pick lives
+   * on a phone nobody else can see now, so the board is the *only* place this
+   * is legible from, and it was the smallest thing on screen.
+   *
+   * So it is a card in the player's own colour, at podium weight, with their
+   * clock beside it. Big enough to answer "whose go is it?" from a sofa without
+   * anybody asking.
+   */
+  const card = h(
     "div",
-    { class: "on-deck", style: playerTint(control.colorIndex) },
-    h("span", { class: "on-deck__label", text: "Na redu je" }),
-    h("span", {
+    {
       class: [
-        "on-deck__name",
-        "on-deck__name--player",
-        // Rises when the board changes hands, not on every push while they
-        // are still deciding - and the pick clock pushes plenty.
-        isNew("on-deck", control.id) && "on-deck__name--enter",
+        "on-deck",
+        "on-deck--live",
+        isNew("on-deck", control.id) && "on-deck--enter",
       ],
-      text: control.name,
-    }),
-    // Their clock, where the room can see it. The pick sits on a phone nobody
-    // else can look at, so without this the board just waits with no reason
-    // given - and running it out passes the board on, which needs warning.
-    renderPickClock(view, context),
+      style: playerTint(control.colorIndex),
+    },
+    h(
+      "div",
+      { class: "on-deck__who" },
+      h("span", { class: "on-deck__label", text: "Na redu je" }),
+      h("span", {
+        class: ["on-deck__name", "on-deck__name--player"],
+        text: control.name,
+      }),
+    ),
   );
+
+  // Their clock, where the room can see it. Running it out passes the board
+  // on, so it is telegraphed rather than arriving as a surprise.
+  const clock = renderPickClock(view, context, card);
+  if (clock) card.append(clock);
+  return card;
 }
 
 /**

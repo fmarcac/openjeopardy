@@ -75,7 +75,7 @@ export function renderShowcase(cockpit: Cockpit): HTMLElement {
     ),
     h("div", {
       class: "hint",
-      html: bindingHint(BINDINGS.nextCategory),
+      html: bindingHint(BINDINGS.nextCategory, BINDINGS.skip),
     }),
   );
 }

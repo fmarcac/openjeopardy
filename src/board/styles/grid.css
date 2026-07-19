@@ -1,12 +1,43 @@
 /** The grid of tiles, its reveal, and the line naming whoever picks next. */
 
+/*
+ * Whose turn it is.
+ *
+ * This used to be a caption - a small grey label with a name barely larger
+ * beside it - carrying the one fact the room needs while nothing else is
+ * happening. Since the pick moved onto a player's own phone, the board is the
+ * *only* place anybody else can read it, and it was the smallest thing on
+ * screen. It is a card now: the player's colour, podium weight, their clock
+ * beside it.
+ */
 .on-deck {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: center;
   gap: 0.6em;
   min-height: 2.2rem;
   padding: 0 var(--gap);
+}
+
+/* The lit version, once somebody actually holds the board. */
+.on-deck--live {
+  gap: clamp(1rem, 2.5vw, 2.5rem);
+  padding: clamp(0.4rem, 1vh, 0.9rem) clamp(1rem, 3vw, 2.5rem);
+  background: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.06),
+    rgb(0 0 0 / 0.25)
+  );
+  /* Their colour, along the edge the eye lands on first. */
+  border-left: 0.4rem solid var(--player-color, var(--gold));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12);
+}
+
+.on-deck__who {
+  display: grid;
+  gap: 0.1rem;
+  justify-items: start;
+  min-width: 0;
 }
 
 .on-deck__label {
@@ -26,30 +57,95 @@
   color: var(--parchment-dim);
 }
 
+/*
+ * The name, at the size the question deserves - roughly a podium's, which is
+ * the other thing on this screen the room reads a name off.
+ */
+.on-deck--live .on-deck__name {
+  font-size: clamp(1.6rem, 3.6vw, 3.6rem);
+  line-height: 0.95;
+}
+
 .on-deck__name--player {
   color: var(--player-color, var(--gold));
+  text-shadow: var(--shadow-hard);
 }
 
 /*
- * How long they have to choose.
- *
- * The pick happens on a phone nobody else can see, so without this the board
- * simply waits and gives the room no reason. Set in the mono face, beside the
- * name rather than under it, so it reads as an attribute of the person on the
- * clock and not as another clock of its own.
+ * How long they have to choose: a number *and* a bar, like every other clock
+ * in the game. The number says how long; the bar says how much is gone without
+ * having to be read, which is what registers from across a room.
  */
+.on-deck__timer {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: center;
+  min-width: clamp(5rem, 12vw, 11rem);
+}
+
 .on-deck__clock {
-  font-family: var(--font-mono);
-  font-size: var(--board-chip);
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: clamp(1.3rem, 2.6vw, 2.6rem);
+  line-height: 1;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.06em;
-  color: var(--parchment-dim);
+  color: var(--gold);
+  text-shadow: var(--shadow-hard);
+}
+
+.on-deck__bar {
+  width: 100%;
+  height: 0.4rem;
 }
 
 .on-deck__clock--urgent {
   color: var(--signal);
-  animation: urgent-pulse 500ms ease-in-out infinite alternate;
+  text-shadow: 0.055em 0.055em 0 var(--signal-dim);
 }
+
+.on-deck__timer--urgent .countdown__fill {
+  background: var(--signal);
+}
+
+/*
+ * The last five seconds, telegraphed.
+ *
+ * The whole card rather than the number in the corner of it, because this is
+ * the only thing in the game that takes a turn away from somebody who has not
+ * done anything - and it must never arrive from nowhere. The room hears a cue
+ * at the same instant this starts, and another when the board actually moves.
+ */
+.on-deck--urgent {
+  border-left-color: var(--signal);
+  background: linear-gradient(
+    180deg,
+    rgb(255 61 61 / 0.16),
+    rgb(255 61 61 / 0.05)
+  );
+  animation: on-deck-urgent 620ms ease-in-out infinite alternate;
+}
+
+@keyframes on-deck-urgent {
+  to {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.12),
+      inset 0 0 3rem rgb(255 61 61 / 0.3);
+  }
+}
+
+/* The board changing hands is worth a beat; a state push while they think is
+   not. Only the card that just arrived plays it - see `arrivals`. */
+.on-deck--enter {
+  animation: on-deck-in 420ms var(--ease-settle);
+}
+
+@keyframes on-deck-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5em) scale(0.97);
+  }
+}
+
 
 .grid {
   display: grid;
@@ -136,11 +232,6 @@
   transform: scale(0.86);
 }
 
-/* Whoever has the board is named under it; when that *changes*, say so. */
-.on-deck__name--enter {
-  animation: rise 360ms var(--ease-settle);
-}
-
 @keyframes rise {
   from {
     opacity: 0;
@@ -203,7 +294,8 @@
     0 0 3.5rem rgb(230 184 79 / 0.45);
 }
 
-.grid--showcase .column--current .tile__category-text {
+/* Drops in when the showcase reaches this category, not on every push. */
+.grid--showcase .column--current--enter .tile__category-text {
   animation: drop-in 420ms var(--ease-settle);
 }
 

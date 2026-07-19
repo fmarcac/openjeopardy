@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseGame } from "../src/shared/schema.js";
 import {
   initialState,
+  PICK_WINDOW_MS,
   reduce,
   type Action,
   type GameState,
@@ -38,6 +39,7 @@ class FakeRoom implements SimulationRoom {
   buzzes: { playerId: string; pressedAt: number }[] = [];
   wagers: { playerId: string; amount: number }[] = [];
   responses: { playerId: string; response: string }[] = [];
+  picks: { playerId: string; clueId: string }[] = [];
   removed: string[] = [];
   private counter = 0;
 
@@ -73,6 +75,11 @@ class FakeRoom implements SimulationRoom {
   finalResponse(playerId: string, response: string): void {
     this.responses.push({ playerId, response });
     this.apply({ type: "submitWrittenResponse", playerId, response });
+  }
+
+  pickClue(playerId: string, clueId: string): void {
+    this.picks.push({ playerId, clueId });
+    this.apply({ type: "pickClue", clueId, at: Date.now() });
   }
 
   /** Drive the room the way the host would, reporting the transition on. */
@@ -411,5 +418,98 @@ describe("cleaning up", () => {
     room.drive(simulation, { type: "startFinal" });
     vi.advanceTimersByTime(4_000);
     expect(room.wagers).toHaveLength(4);
+  });
+});
+
+/**
+ * Picking, which is new work for a bot.
+ *
+ * The board moved onto the players' own phones, so a bot holding it has to
+ * choose a square or nothing happens at all - the pick clock rolls the board
+ * from bot to bot forever and test mode never plays a clue. This is the one
+ * capability that, when it went missing, broke the whole of test mode silently.
+ */
+describe("choosing a square", () => {
+  it("picks when it is given the board", () => {
+    const { room, simulation } = seatBots(3);
+    const bot = room.state.players[0]!.id;
+    room.drive(simulation, { type: "passPick", nextPickerId: bot, at: 1_000 });
+
+    expect(room.picks).toHaveLength(0); // nothing is instant
+    vi.advanceTimersByTime(5_000);
+
+    expect(room.picks).toHaveLength(1);
+    expect(room.picks[0]!.playerId).toBe(bot);
+    expect(room.state.phase).toBe("clue");
+  });
+
+  it("picks well inside the clock, not on the buzzer", () => {
+    const { room, simulation } = seatBots(3);
+    const bot = room.state.players[0]!.id;
+    room.drive(simulation, { type: "passPick", nextPickerId: bot, at: 1_000 });
+
+    // A bot that let the clock run out would be testing the timeout rather
+    // than the game.
+    vi.advanceTimersByTime(PICK_WINDOW_MS - 1_000);
+    expect(room.picks).toHaveLength(1);
+  });
+
+  it("never picks a square that has already been played", () => {
+    const { room, simulation } = seatBots(2);
+    const bot = room.state.players[0]!.id;
+    const round = room.state.game!.rounds[0]!;
+    const all = round.categories.flatMap((category) => category.clues);
+    // Everything but one square is gone.
+    const last = all[all.length - 1]!;
+    room.set({
+      playedClueIds: all.filter((clue) => clue.id !== last.id).map((c) => c.id),
+    });
+
+    room.drive(simulation, { type: "passPick", nextPickerId: bot, at: 1_000 });
+    vi.advanceTimersByTime(5_000);
+    expect(room.picks[0]?.clueId).toBe(last.id);
+  });
+
+  /** The board changing hands is a new turn, not the same one continuing. */
+  it("picks again when the board is rolled on to a different bot", () => {
+    const { room, simulation } = seatBots(3);
+    const [first, second] = room.state.players.map((player) => player.id);
+    room.drive(simulation, {
+      type: "passPick",
+      nextPickerId: first!,
+      at: 1_000,
+    });
+    room.drive(simulation, {
+      type: "passPick",
+      nextPickerId: second!,
+      at: 2_000,
+    });
+
+    vi.advanceTimersByTime(5_000);
+    // The first bot no longer holds it, so its scheduled pick is abandoned.
+    expect(room.picks.map((pick) => pick.playerId)).toEqual([second]);
+  });
+
+  it("leaves a human's turn alone", () => {
+    const { room, simulation } = seatBots(2);
+    room.drive(simulation, {
+      type: "addPlayer",
+      player: {
+        id: "human",
+        name: "Marc",
+        score: 0,
+        connected: true,
+        kind: "phone",
+        colorIndex: 9,
+      },
+    });
+    room.drive(simulation, {
+      type: "passPick",
+      nextPickerId: "human",
+      at: 1_000,
+    });
+
+    vi.advanceTimersByTime(PICK_WINDOW_MS);
+    expect(room.picks).toHaveLength(0);
   });
 });
