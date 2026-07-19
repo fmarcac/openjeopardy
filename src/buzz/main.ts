@@ -124,7 +124,7 @@ function press(view: ClientView, context: RenderContext, redraw: () => void) {
       if (view.buzzArming && view.phase === "clue") {
         const before = earlyPresses.penaltyMs;
         earlyPresses = applyEarlyPress(earlyPresses, now);
-        context.send({ type: "earlyBuzz" });
+        context.send({ type: "earlyBuzz", pressedAt: now });
         // Redraw only when the number actually moved, so the count-in the
         // player is watching visibly grows. Doing it on every tap would rebuild
         // the button under a thumb that is still on it - which is the one thing

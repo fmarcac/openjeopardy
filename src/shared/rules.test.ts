@@ -7,6 +7,7 @@ import {
   BUZZ_ARM_MS,
   BUZZ_WINDOW_MS,
   EARLY_PRESS_FORGIVE_MS,
+  EARLY_PRESS_FREE,
   EARLY_PRESS_PENALTY_MS,
   MAX_EARLY_PENALTY_MS,
   NO_EARLY_PRESSES,
@@ -1299,18 +1300,25 @@ describe("the early-press handicap", () => {
     return tally.penaltyMs;
   };
 
-  it("charges nothing for the first press", () => {
-    // Pressing once during the count-in is eagerness, not cheating.
+  it("charges nothing for an accidental press", () => {
+    // A finger slips, or somebody jabs it once out of eagerness. Neither is
+    // the behaviour this exists to price.
     expect(spam(1, 0)).toBe(0);
+  });
+
+  it("charges nothing for a second one either, however fast it follows", () => {
+    // A double-tap, a bounce on the glass, a hand held too tightly. Two is the
+    // number of accidents one person makes in a two-second count-in.
+    expect(spam(EARLY_PRESS_FREE, 10)).toBe(0);
   });
 
   it("charges nothing for taps spaced further apart than the forgive window", () => {
     expect(spam(4, EARLY_PRESS_FORGIVE_MS)).toBe(0);
   });
 
-  it("charges every tap that lands inside the forgive window", () => {
-    expect(spam(2, 50)).toBe(EARLY_PRESS_PENALTY_MS);
-    expect(spam(4, 50)).toBe(EARLY_PRESS_PENALTY_MS * 3);
+  it("charges every tap past the allowance that lands inside the window", () => {
+    expect(spam(EARLY_PRESS_FREE + 1, 50)).toBe(EARLY_PRESS_PENALTY_MS);
+    expect(spam(EARLY_PRESS_FREE + 3, 50)).toBe(EARLY_PRESS_PENALTY_MS * 3);
   });
 
   it("caps the handicap however long the spamming goes on", () => {
@@ -1321,13 +1329,17 @@ describe("the early-press handicap", () => {
   });
 
   it("hands a step back for every quiet stretch, so it is a rate and not a tally", () => {
+    const presses = EARLY_PRESS_FREE + 3;
     let tally = NO_EARLY_PRESSES;
-    for (let i = 0; i < 4; i += 1)
+    for (let i = 0; i < presses; i += 1)
       tally = applyEarlyPress(tally, 1_000 + i * 50);
     expect(tally.penaltyMs).toBe(EARLY_PRESS_PENALTY_MS * 3);
 
     // Stop pressing, and the next press is free *and* refunds a step.
-    tally = applyEarlyPress(tally, 1_150 + EARLY_PRESS_FORGIVE_MS);
+    tally = applyEarlyPress(
+      tally,
+      1_000 + (presses - 1) * 50 + EARLY_PRESS_FORGIVE_MS,
+    );
     expect(tally.penaltyMs).toBe(EARLY_PRESS_PENALTY_MS * 2);
   });
 
@@ -2058,5 +2070,52 @@ describe("removing a player", () => {
     expect(reduce(before, { type: "removePlayer", playerId: "nobody" })).toBe(
       before,
     );
+  });
+});
+
+/**
+ * Both sides of the handicap have to reach the same number.
+ *
+ * The phone runs `applyEarlyPress` on its own presses so it can show the
+ * handicap the instant it is earned, and the room runs it to decide when that
+ * phone's buzzer actually arms. They only agree if they are fed the same
+ * instants - and they were not: the phone folded press times while the server
+ * folded arrival times. The rule turns on a 750ms boundary, so a packet 50ms
+ * slower than the one before it was enough to put them a whole step apart, and
+ * a step is 250ms. The phone then showed a live gold button while the server
+ * silently discarded the press that followed.
+ */
+describe("the handicap is the same on both sides of the wire", () => {
+  const fold = (times: readonly number[]) =>
+    times.reduce(applyEarlyPress, NO_EARLY_PRESSES).penaltyMs;
+
+  it("agrees when every packet takes the same time", () => {
+    const pressed = [0, 200, 400, 600, 800];
+    const latency = 40;
+    expect(fold(pressed.map((at) => at + latency))).toBe(fold(pressed));
+  });
+
+  /*
+   * The shape that actually diverged: one packet slower than its neighbours,
+   * shrinking a gap from just over the forgive window to just under it.
+   *
+   * Timed by press the player is forgiven and owes nothing; timed by arrival
+   * they are charged twice. Two full steps apart, from 20ms of jitter.
+   */
+  it("would have diverged on a single slow packet", () => {
+    const pressed = [0, 100, 200, EARLY_PRESS_FORGIVE_MS + 210];
+    const arrived = [0, 100, 220, EARLY_PRESS_FORGIVE_MS + 210];
+
+    expect(fold(pressed)).toBe(0);
+    expect(fold(arrived)).toBe(EARLY_PRESS_PENALTY_MS * 2);
+    // Which is exactly why both sides fold `pressedAt` now, and why the message
+    // that carries an early press carries a timestamp at all.
+    expect(fold(arrived)).not.toBe(fold(pressed));
+  });
+
+  it("is decided by the spacing of presses and nothing else", () => {
+    // The same gaps at a different absolute time cost the same.
+    const gaps = [0, 40, 80, 120, 160, 200];
+    expect(fold(gaps)).toBe(fold(gaps.map((at) => at + 1_000_000)));
   });
 });

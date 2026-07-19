@@ -22,14 +22,12 @@ export type ClientMessage =
   /** `pressedAt` is already converted to server time by the client's clock sync. */
   | { type: "buzz"; pressedAt: number }
   /**
-   * A press that landed during the count-in, before the buzzers were live.
-   *
-   * Carries no timestamp on purpose: the handicap prices the *rate* of pressing,
-   * so the server times it by arrival and there is nothing for a client to lie
-   * about. Sent only while arming - a press with no clue up is not worth a
-   * packet.
+   * A press during the count-in. `pressedAt` is on the server's clock, exactly
+   * as a real buzz is - the handicap is a rule about the *spacing* of presses,
+   * so both sides have to fold the same instants into it or they reach
+   * different numbers.
    */
-  | { type: "earlyBuzz" }
+  | { type: "earlyBuzz"; pressedAt: number }
   /** Sent by the board on behalf of a player seated at its keyboard. */
   | { type: "keyboardBuzz"; playerId: string; pressedAt: number }
   /**
@@ -136,6 +134,7 @@ export type GameEvent =
 export {
   applyEarlyPress,
   EARLY_PRESS_FORGIVE_MS,
+  EARLY_PRESS_FREE,
   EARLY_PRESS_PENALTY_MS,
   EARLY_PRESS_SLOP_MS,
   MAX_EARLY_PENALTY_MS,

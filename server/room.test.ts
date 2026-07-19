@@ -480,7 +480,7 @@ describe("buzzing over the wire", () => {
 
     // Hammer the button through the count-in. Six presses inside the forgive
     // window is a quarter second each, capped.
-    for (let i = 0; i < 8; i += 1) phone.send({ type: "earlyBuzz" });
+    for (let i = 0; i < 8; i += 1) phone.send({ type: "earlyBuzz", pressedAt: Date.now() });
     await settle();
 
     host.send({ type: "host", action: { type: "openBuzzersNow" } });
@@ -506,7 +506,7 @@ describe("buzzing over the wire", () => {
     await settle();
 
     // One press during the count-in is eagerness, and costs nothing.
-    phone.send({ type: "earlyBuzz" });
+    phone.send({ type: "earlyBuzz", pressedAt: Date.now() });
     await settle();
 
     host.send({ type: "host", action: { type: "openBuzzersNow" } });

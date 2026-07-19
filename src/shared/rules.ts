@@ -86,8 +86,8 @@ export function wagerWindowMs(phase: Phase): number {
  * do it. Nobody is ever told after the fact that a press they made did not
  * count. Three properties make it hard to complain about:
  *
- *   - **The first press is always free.** Pressing once early is what an eager
- *     player does, not what a cheat does, and it costs nothing.
+ *   - **The first two presses are always free.** A slip, a bounce, or one eager
+ *     jab is an accident, not a strategy, and accidents cost nothing.
  *   - **It is a rate, not a tally.** Wait `EARLY_PRESS_FORGIVE_MS` and you get a
  *     step back. Two impatient taps a second apart are free; eight in a second
  *     are not. Only the actual exploit is priced.
@@ -99,6 +99,20 @@ export function wagerWindowMs(phase: Phase): number {
  * early, which is a decent argument to have already won.
  */
 export const EARLY_PRESS_PENALTY_MS = 250;
+/**
+ * Presses that cost nothing, however they are spaced.
+ *
+ * A finger slips. A phone is held tightly and the glass registers a tap nobody
+ * meant. Somebody is excited and jabs the button twice. None of that is the
+ * behaviour this exists to price, and charging for it produced the complaint
+ * the whole design is meant to avoid: a player who did nothing deliberate
+ * finding their buzzer held back and being unable to say why.
+ *
+ * So the first two presses are free outright, and the rate rule below only
+ * starts from the third. Two is the number of accidents one person makes in a
+ * two-second count-in; sustained hammering reaches double figures.
+ */
+export const EARLY_PRESS_FREE = 2;
 /** Quiet long enough to hand one step back - the line between eager and spam. */
 export const EARLY_PRESS_FORGIVE_MS = 750;
 /** The worst it can ever get. A tenth of the window is still a whole window. */
@@ -119,11 +133,14 @@ export const EARLY_PRESS_SLOP_MS = 30;
 export interface EarlyPressTally {
   readonly penaltyMs: number;
   readonly lastPressAt: number | null;
+  /** How many presses this count-in has seen, for the free allowance. */
+  readonly presses: number;
 }
 
 export const NO_EARLY_PRESSES: EarlyPressTally = {
   penaltyMs: 0,
   lastPressAt: null,
+  presses: 0,
 };
 
 /**
@@ -137,15 +154,25 @@ export function applyEarlyPress(
   tally: EarlyPressTally,
   at: number,
 ): EarlyPressTally {
+  const presses = tally.presses + 1;
   const quiet = tally.lastPressAt === null ? Infinity : at - tally.lastPressAt;
+
   // Waited it out: this press is free, and one earlier step is handed back.
   if (quiet >= EARLY_PRESS_FORGIVE_MS) {
     return {
+      presses,
       penaltyMs: Math.max(0, tally.penaltyMs - EARLY_PRESS_PENALTY_MS),
       lastPressAt: at,
     };
   }
+
+  // Inside the allowance: an accident, and accidents are free however they land.
+  if (presses <= EARLY_PRESS_FREE) {
+    return { presses, penaltyMs: tally.penaltyMs, lastPressAt: at };
+  }
+
   return {
+    presses,
     penaltyMs: Math.min(
       MAX_EARLY_PENALTY_MS,
       tally.penaltyMs + EARLY_PRESS_PENALTY_MS,

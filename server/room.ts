@@ -37,6 +37,7 @@ import {
 import { project } from "../src/shared/views.js";
 import demoGame from "../games/demo.json" with { type: "json" };
 import {
+  BUZZ_ARM_MS,
   BUZZ_GRACE_MS,
   BUZZ_WINDOW_MS,
   type ClientMessage,
@@ -363,7 +364,8 @@ export class Room {
         return;
 
       case "earlyBuzz":
-        if (info.playerId) this.registerEarlyPress(info.playerId);
+        if (info.playerId)
+          this.registerEarlyPress(info.playerId, message.pressedAt);
         return;
 
       /*
@@ -766,18 +768,36 @@ export class Room {
    * phone renders its own handicap from the same shared rule, so nothing has to
    * be pushed back to it either - see `applyEarlyPress`.
    */
-  private registerEarlyPress(playerId: string): void {
+  private registerEarlyPress(playerId: string, pressedAt: number): void {
     if (!this.state.buzzArming) return;
     // The handicap prices jumping the gun on a *race*. A Daily Double's buy-in
     // has no winner, so hammering it gains nothing - and charging for it could
     // push somebody past the window and out of a clue they meant to play.
     if (this.state.phase !== "clue") return;
+
+    /*
+     * Timed by when the thumb moved, not by when the packet landed.
+     *
+     * The rule is about the *spacing* of presses and it turns on a 750ms
+     * boundary, so folding arrival times here while the phone folds press times
+     * meant the two sides reached different numbers. Two presses 760ms apart
+     * whose second packet was 50ms slower arrive 710ms apart: the phone forgave
+     * and showed a live gold button, the room charged a full quarter-second
+     * step, and the press that followed was discarded with no sound, no event
+     * and nothing on screen to explain it.
+     *
+     * Clamped into the count-in that is actually running, so a modified client
+     * cannot claim presses spread further apart than the window allows and dodge
+     * the rule that way. `min` with now, because a press from the future is not
+     * a press.
+     */
+    const now = Date.now();
+    const floor = (this.state.buzzOpensAt ?? now) - BUZZ_ARM_MS;
+    const at = Math.min(now, Math.max(floor, pressedAt));
+
     this.earlyPresses.set(
       playerId,
-      applyEarlyPress(
-        this.earlyPresses.get(playerId) ?? NO_EARLY_PRESSES,
-        Date.now(),
-      ),
+      applyEarlyPress(this.earlyPresses.get(playerId) ?? NO_EARLY_PRESSES, at),
     );
   }
 
