@@ -368,7 +368,13 @@ describe("the phone specifically", () => {
 
     socket.deliver({
       type: "state",
-      view: viewFor("buzz", "p1", (s) => ({ ...s, phase: "board" })),
+      view: viewFor("buzz", "p1", (s) => ({
+        ...s,
+        phase: "board",
+        // Somebody else holds the board; this phone is only watching. The
+        // player who *has* it gets the picker instead - see below.
+        controlPlayerId: "p2",
+      })),
     });
     expect(modeNow()).toBe("buzzer--standby");
 
@@ -485,6 +491,68 @@ describe("the phone specifically", () => {
    * used to fire `pointerdown` once per finger. That is five presses from one
    * gesture - and, before the handicap existed, the single fastest way to buzz.
    */
+  /*
+   * The pick moved off the host's screen: whoever holds the board chooses from
+   * their own phone, and the message is checked against control server-side.
+   */
+  it("draws the board for the player whose turn it is", async () => {
+    await import("../buzz/main.js");
+    const socket = sockets[0]!;
+    socket.emit("open");
+    socket.deliver({
+      type: "welcome",
+      surface: "buzz",
+      playerId: "p1",
+      joinUrl: "http://test.local/buzz",
+      roomCode: "TEST",
+    });
+    socket.deliver({
+      type: "state",
+      view: viewFor("buzz", "p1", (s) => ({
+        ...s,
+        phase: "board",
+        controlPlayerId: "p1",
+      })),
+    });
+
+    const cells = document.querySelectorAll(".pick__cell");
+    expect(cells.length).toBeGreaterThan(0);
+    expect(document.querySelectorAll(".pick__head").length).toBe(6);
+
+    socket.sent = [];
+    (cells[0] as HTMLButtonElement).click();
+    const picked = socket.sent
+      .map((raw) => JSON.parse(raw) as { type: string; clueId?: string })
+      .find((message) => message.type === "pickClue");
+    expect(picked?.clueId).toBeTruthy();
+  });
+
+  it("shows a player without the board who is picking, not a dead screen", async () => {
+    await import("../buzz/main.js");
+    const socket = sockets[0]!;
+    socket.emit("open");
+    socket.deliver({
+      type: "welcome",
+      surface: "buzz",
+      playerId: "p1",
+      joinUrl: "http://test.local/buzz",
+      roomCode: "TEST",
+    });
+    socket.deliver({
+      type: "state",
+      view: viewFor("buzz", "p1", (s) => ({
+        ...s,
+        phase: "board",
+        controlPlayerId: "p2",
+      })),
+    });
+    // The resting buzzer stays - it is what this screen looks like when there
+    // is nothing to do - but it says who everyone is waiting on.
+    expect(document.querySelectorAll(".pick__cell").length).toBe(0);
+    expect(document.querySelector(".buzzer")).not.toBeNull();
+    expect(document.body.textContent).toContain("Priya is picking");
+  });
+
   it("takes one finger at a time, however many are on the glass", async () => {
     await import("../buzz/main.js");
     const socket = sockets[0]!;

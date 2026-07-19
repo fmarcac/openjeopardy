@@ -145,3 +145,108 @@
     padding: 0.5rem 1rem;
   }
 }
+
+/*
+ * The board, on the phone of whoever has the pick.
+ *
+ * The one screen here that is not a single big target, and it is unavoidable:
+ * it is a board, and a board is a grid. Everything below is about making thirty
+ * cells work in a hand without scrolling - because this phone is held with a
+ * television in front of it, and a row scrolled out of sight is worse than a
+ * small label.
+ */
+.pick {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 0.5rem;
+  min-height: 0;
+  padding: 0.5rem;
+}
+
+.pick__title {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--accent-text);
+}
+
+.pick__grid {
+  display: grid;
+  gap: 2px;
+  /* One flat grid, not a row of columns: the value rows have to line up
+     however many lines each category name wraps to. */
+  grid-auto-rows: auto;
+  align-content: stretch;
+  min-height: 0;
+}
+
+.pick__head {
+  display: grid;
+  place-items: center;
+  padding: 0.25em 0.15em;
+  font-family: var(--font-board);
+  font-weight: 700;
+  /* Below the type scale's floor on purpose, and the only place that is true:
+     six category names across a phone leave about 60px each, and the
+     alternative - abbreviating them - is unreadable in a worse way. The board
+     on the television carries these at full size at the same moment. */
+  font-size: 0.72rem;
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+  text-align: center;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  color: var(--text);
+  background: var(--board-head);
+}
+
+.pick__cell {
+  display: grid;
+  place-items: center;
+  /* Not `--touch`: five rows of 44px plus headers does not fit a phone. A cell
+     is the full width of its column, which is the dimension a thumb misses in,
+     and the grid stretches to whatever height is left. */
+  min-height: 2.2rem;
+  padding: 0;
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+  background: linear-gradient(180deg, var(--board-top), var(--board-bottom));
+  border: none;
+  border-radius: 2px;
+  transition: background-color var(--dur-quick);
+}
+
+.pick__cell:active {
+  background: var(--gold);
+  color: var(--ink);
+}
+
+/* Played: an empty lit panel, the same as the board shows the room. */
+.pick__cell--played,
+.pick__cell:disabled {
+  background: linear-gradient(
+    180deg,
+    var(--board-spent-top),
+    var(--board-spent-bottom)
+  );
+}
+
+/*
+ * Landscape, which is how somebody will hold this once they see a grid on it.
+ * More width per column, so the names get their own line back.
+ */
+@media (orientation: landscape) {
+  .pick__head {
+    font-size: var(--text-xs);
+  }
+
+  .pick__cell {
+    font-size: var(--text-md);
+  }
+}

@@ -520,17 +520,33 @@ describe("Daily Double", () => {
   });
 
   it("lets anybody else buy in by ringing in", () => {
-    const state = uncover([player("a", 1000), player("b", 400)], "a", ["b"]);
+    const state = uncover(
+      [player("a", 1000), player("b", 400), player("c", 700)],
+      "a",
+      ["b"],
+    );
+    expect(state.phase).toBe("dailyDoubleBuzz");
     expect(state.writtenField).toEqual(["a", "b"]);
   });
 
   it("treats a second press as already being in, not an error", () => {
-    const state = uncover([player("a", 1000), player("b", 400)], "a", [
-      "b",
-      "b",
-      "b",
-    ]);
+    const state = uncover(
+      [player("a", 1000), player("b", 400), player("c", 700)],
+      "a",
+      ["b", "b", "b"],
+    );
     expect(state.writtenField).toEqual(["a", "b"]);
+  });
+
+  /*
+   * Nobody left to wait for, so there is nothing left for the window to do.
+   * Making a room that has already decided watch a bar drain is dead time.
+   */
+  it("closes the buy-in the moment everybody is in", () => {
+    const state = uncover([player("a", 1000), player("b", 400)], "a", ["b"]);
+    expect(state.phase).toBe("dailyDoubleWager");
+    // And the field is already frozen in reveal order.
+    expect(state.writtenField).toEqual(["b", "a"]);
   });
 
   it("freezes the field lowest score first when the buy-in closes", () => {
@@ -617,8 +633,9 @@ describe("Daily Double", () => {
       { type: "submitWager", playerId: "b", amount: 400 },
       { type: "revealWrittenClue", at: 0 },
       { type: "submitWrittenResponse", playerId: "a", response: "What is A?" },
+      // The last response starts the reveal by itself: the clock has nothing
+      // left to count and the think music nothing left to think about.
       { type: "submitWrittenResponse", playerId: "b", response: "What is B?" },
-      { type: "beginWrittenReveal" },
     );
     for (const player of revealOrder(state)) {
       state = run(state, {
@@ -697,7 +714,11 @@ describe("Daily Double", () => {
   });
 
   it("keeps the count-in but not the race", () => {
-    const state = uncover([player("a", 2000), player("b", 500)], "a", ["b"]);
+    const state = uncover(
+      [player("a", 2000), player("b", 500), player("c", 900)],
+      "a",
+      ["b"],
+    );
     // Everybody got the same announced moment to decide...
     expect(state.buzzersOpen).toBe(true);
     // ...but there is nothing to arbitrate: buy-ins never queue, so

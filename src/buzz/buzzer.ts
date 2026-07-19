@@ -17,7 +17,7 @@ import {
   MAX_EARLY_PENALTY_MS,
 } from "../shared/protocol.js";
 import type { ClientView } from "../shared/views.js";
-import { armsAt, COPY, type Mode } from "./modes.js";
+import { armsAt, COPY, standbySub, type Mode } from "./modes.js";
 
 /** The live button, so an early press can be answered without a re-render. */
 let buzzer: HTMLButtonElement | null = null;
@@ -38,16 +38,6 @@ let buzzer: HTMLButtonElement | null = null;
 let holdingPointerId: number | null = null;
 
 /**
- * Acknowledge a press that came too early: a short visual knock, and nothing
- * else. Silent by design - the whole point of the count-in is that the host can
- * be heard - but visibly alive, so the player knows the phone registered them
- * and simply is not open yet.
- *
- * Making an early press wholly inert was a real regression: players pressed
- * during the count-in, felt nothing at all, and reasonably concluded the buzzer
- * was broken. Silence and unresponsiveness look identical from their side.
- */
-/**
  * Which finger this is. Synthetic events - tests, and the odd assistive tool -
  * carry no `pointerId`, so they all collapse onto one id rather than each
  * looking like a fresh finger that the guard would then refuse.
@@ -60,6 +50,16 @@ function releasePointer(event: PointerEvent): void {
   if (holdingPointerId === pointerKey(event)) holdingPointerId = null;
 }
 
+/**
+ * Acknowledge a press that came too early: a short visual knock, and nothing
+ * else. Silent by design - the whole point of the count-in is that the host can
+ * be heard - but visibly alive, so the player knows the phone registered them
+ * and simply is not open yet.
+ *
+ * Making an early press wholly inert was a real regression: players pressed
+ * during the count-in, felt nothing at all, and reasonably concluded the buzzer
+ * was broken. Silence and unresponsiveness look identical from their side.
+ */
 export function nudgeTooEarly(): void {
   if (!buzzer) return;
   buzzer.classList.remove("buzzer--too-early");
@@ -150,7 +150,10 @@ export function renderBuzzer(
     class: "buzzer__label",
     text: mode === "beaten" ? beatenBy : copy.label,
   });
-  const sub = h("span", { class: "buzzer__sub", text: copy.sub });
+  const sub = h("span", {
+    class: "buzzer__sub",
+    text: (mode === "standby" ? standbySub(view) : null) ?? copy.sub,
+  });
   // The draining bar lives on the button so the time left is where the thumb is.
   const meter = h("span", { class: "buzzer__meter" });
 

@@ -296,6 +296,26 @@ export class Room {
         if (info.playerId) this.registerEarlyPress(info.playerId);
         return;
 
+      /*
+       * The board belongs to whoever won the last clue, so the pick belongs on
+       * their phone rather than on the host's screen. Checked against control
+       * here rather than trusted from the client: a phone claiming the board is
+       * the one message in the game worth being strict about, because it steals
+       * a turn rather than merely misreporting one.
+       */
+      case "pickClue":
+        if (
+          info.playerId &&
+          info.playerId === this.state.controlPlayerId &&
+          this.state.phase === "board"
+        ) {
+          this.handleHostAction(null, {
+            type: "pickClue",
+            clueId: message.clueId,
+          });
+        }
+        return;
+
       case "keyboardBuzz":
         // Trusted only from the screen everyone can see.
         if (info.surface === "board" || info.surface === "host") {

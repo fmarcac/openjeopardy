@@ -139,18 +139,15 @@ export function nextAutoStep(state: GameState): AutoStep | null {
       };
     }
 
+    /*
+     * Somebody is still writing. The reducer starts the reveal itself the
+     * moment the last response lands - that is not auto mode's job, it is true
+     * in both modes - so all that is left here is the case where the clock runs
+     * out on somebody, which `room.ts` handles off the deadline.
+     */
     case "dailyDoubleClue":
-    case "finalClue": {
-      const field = revealOrder(state);
-      const allIn = field.every(
-        (player) => state.writtenResponses[player.id] !== undefined,
-      );
-      // Everyone locked in early, so do not sit out the rest of the clock.
-      if (allIn)
-        return { action: { type: "beginWrittenReveal" }, delayMs: AUTO_QUICK_MS };
-      // Otherwise the writing clock runs; `room.ts` moves on when it expires.
+    case "finalClue":
       return null;
-    }
 
     case "dailyDoubleReveal":
     case "finalReveal": {

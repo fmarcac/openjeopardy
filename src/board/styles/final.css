@@ -130,12 +130,21 @@
   color: var(--parchment);
   text-align: center;
   overflow-wrap: anywhere;
-  animation: write-on 700ms var(--ease-out) both;
 }
 
-/* The card being turned right now carries the room, so it gets the size. */
+/*
+ * Only the card being turned right now writes itself on.
+ *
+ * The board rebuilds its DOM on every state push, and a CSS animation on an
+ * element that was just recreated starts again from the beginning. So putting
+ * the write-on on every card meant that revealing the third player replayed the
+ * first two - three hands writing at once, every time, which reads as a glitch
+ * rather than a reveal. Scoping it to the spotlight is also just true: the
+ * others were written on already, when it was their turn.
+ */
 .reveal-card--spotlit .reveal-card__response {
   font-size: clamp(1.7rem, 4vw, 4.2rem);
+  animation: write-on 700ms var(--ease-out) both;
 }
 
 @keyframes write-on {

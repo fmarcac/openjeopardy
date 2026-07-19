@@ -32,6 +32,13 @@ export type ClientMessage =
   | { type: "earlyBuzz" }
   /** Sent by the board on behalf of a player seated at its keyboard. */
   | { type: "keyboardBuzz"; playerId: string; pressedAt: number }
+  /**
+   * The player who holds the board choosing the next clue, from their phone.
+   *
+   * Rejected from anybody else: the server checks it against `controlPlayerId`
+   * rather than trusting whichever phone sent it.
+   */
+  | { type: "pickClue"; clueId: string }
   | { type: "submitWager"; amount: number }
   | { type: "submitWrittenResponse"; response: string }
   | { type: "setName"; name: string }

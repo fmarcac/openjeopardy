@@ -23,7 +23,7 @@ export type Mode =
   | "locked";
 
 /** Which panel owns the screen. The buzzer is the default; the rest interrupt. */
-export type Panel = "buzzer" | "wager" | "final" | "waiting";
+export type Panel = "buzzer" | "pick" | "wager" | "final" | "waiting";
 
 export const COPY: Record<Mode, { label: string; sub: string }> = {
   standby: { label: "Stand by", sub: "Wait for the next clue" },
@@ -119,10 +119,29 @@ export function waitingMessage(view: ClientView): string | null {
   return null;
 }
 
+/**
+ * What the resting buzzer says underneath itself.
+ *
+ * Now that the pick is on a player's phone rather than the host's screen, a
+ * board sitting idle means somebody is choosing - and every other phone should
+ * say who. Carried on the standby button rather than replacing it with a text
+ * panel: the big button is this screen's resting state and players watch for it
+ * to change colour, so taking it away for the whole of a board phase would cost
+ * more than the sentence is worth.
+ */
+export function standbySub(view: ClientView): string | null {
+  if (view.phase !== "board") return null;
+  const picker = view.players.find((player) => player.hasControl);
+  return picker ? `${picker.name} is picking` : null;
+}
+
 export function currentPanel(view: ClientView): Panel {
   const me = view.me;
   if (me?.wagerPrompt) return "wager";
   if (me?.awaitingFinalResponse) return "final";
+  // The board belongs to whoever won the last clue, and so does the choosing.
+  // Only ever one phone at a time - everybody else gets the waiting screen.
+  if (me?.hasControl && view.phase === "board" && view.board) return "pick";
   if (waitingMessage(view)) return "waiting";
   return "buzzer";
 }

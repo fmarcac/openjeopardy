@@ -140,6 +140,68 @@ export function renderFinalResponse(
   );
 }
 
+/**
+ * The board, in the hand of whoever has it.
+ *
+ * The pick moved off the host's screen and onto the phone of the player whose
+ * turn it is, so this is the same grid the cockpit draws - one flat grid rather
+ * than a row of independent columns, so the value rows line up however many
+ * lines a category name wraps to.
+ *
+ * Six columns on a phone held upright is tight and there is no way around that:
+ * it is the board, and abbreviating the categories would make it unreadable in
+ * a different way. So the names shrink and wrap, the values stay at a size a
+ * thumb can hit, and the whole thing is sized to fit without scrolling - this
+ * screen is used with a television in front of it, and hunting for a row you
+ * scrolled past is worse than a small label.
+ */
+export function renderPicker(
+  view: ClientView,
+  context: RenderContext,
+): HTMLElement {
+  const board = view.board!;
+  const rows = board.categories[0]?.tiles.length ?? 5;
+  const grid = h("div", {
+    class: "pick__grid",
+    style: {
+      gridTemplateColumns: `repeat(${board.categories.length}, minmax(0, 1fr))`,
+    },
+  });
+
+  for (const category of board.categories) {
+    grid.append(h("div", { class: "pick__head", text: category.name }));
+  }
+
+  for (let row = 0; row < rows; row += 1) {
+    for (const category of board.categories) {
+      const tile = category.tiles[row];
+      if (!tile) continue;
+      grid.append(
+        h("button", {
+          class: ["pick__cell", tile.played && "pick__cell--played"],
+          type: "button",
+          text: tile.played ? "" : money(tile.value),
+          disabled: tile.played,
+          // The phone never learns which square is a Daily Double - the tile
+          // view withholds it from everything but the host, and a player who
+          // knew could bet their whole score on it.
+          onclick: () => {
+            if (tile.played) return;
+            context.send({ type: "pickClue", clueId: tile.id });
+          },
+        }),
+      );
+    }
+  }
+
+  return h(
+    "div",
+    { class: "pick" },
+    h("div", { class: "pick__title", text: "Your pick" }),
+    grid,
+  );
+}
+
 export function renderWaiting(message: string): HTMLElement {
   return h(
     "div",

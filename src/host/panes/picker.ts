@@ -51,17 +51,26 @@ export function renderPicker({ view, act }: Cockpit): HTMLElement {
   return picker;
 }
 
+/**
+ * Whose turn it is, and the board as a backstop.
+ *
+ * The pick lives on the phone of whoever holds the board now, so this is
+ * normally just a waiting screen. The grid stays underneath it because a
+ * player whose phone has locked, gone flat, or wandered into the kitchen would
+ * otherwise stop the night with no way out - and a stalled game is a far worse
+ * failure than a host having one more thing on screen.
+ */
 export function renderPickPrompt(cockpit: Cockpit): HTMLElement {
   const control = cockpit.view.players.find((player) => player.hasControl);
   return h(
     "div",
     { class: "setup" },
-    eyebrow("Pick a clue"),
+    eyebrow(control ? `${control.name} is picking` : "Pick the opening clue"),
     h("div", {
       class: "clue-read",
       text: control
-        ? `${control.name} has the board. Pick the clue they call for.`
-        : "Nobody has the board yet. Pick the opening clue.",
+        ? `The board is on ${control.name}'s phone. Pick here only if they cannot.`
+        : "Nobody has the board yet, so this first one is yours.",
     }),
     renderPicker(cockpit),
   );

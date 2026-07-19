@@ -195,14 +195,16 @@ describe("what auto mode does next", () => {
 });
 
 describe("auto mode through a written round", () => {
-  /** A Daily Double with both players bought in and the buy-in closed. */
+  /**
+   * A Daily Double with both players in. The second buy-in completes the field,
+   * which closes the window by itself - there is nobody left to wait for.
+   */
   function atWager(): GameState {
     return run(
       onBoard(),
       { type: "pickClue", clueId: "r0c2q4", at: 0 },
       { type: "openBuzzersNow", at: 0 },
       { type: "buzz", playerId: "b", offsetMs: 100 },
-      { type: "closeBuyIn" },
     );
   }
 
@@ -240,7 +242,12 @@ describe("auto mode through a written round", () => {
     expect(nextAutoStep(state)).toBeNull();
   });
 
-  it("does not sit out the clock once everybody has locked in", () => {
+  /*
+   * Not auto mode's doing, and deliberately so: the reducer starts the reveal
+   * the moment the last response lands, in both modes. There is nothing left
+   * for a clock to wait for.
+   */
+  it("is already revealing once everybody has locked in", () => {
     const state = run(
       atWager(),
       { type: "submitWager", playerId: "a", amount: 100 },
@@ -249,7 +256,9 @@ describe("auto mode through a written round", () => {
       { type: "submitWrittenResponse", playerId: "a", response: "x" },
       { type: "submitWrittenResponse", playerId: "b", response: "y" },
     );
-    expect(nextAutoStep(state)?.action.type).toBe("beginWrittenReveal");
+    expect(state.phase).toBe("dailyDoubleReveal");
+    // And it stops on the first card for the host to rule on.
+    expect(nextAutoStep(state)).toBeNull();
   });
 
   it("stops on every card for the host to rule on it", () => {

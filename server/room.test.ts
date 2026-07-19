@@ -212,6 +212,64 @@ describe("what each surface is allowed to see", () => {
   });
 });
 
+describe("who may pick a clue", () => {
+  /*
+   * The pick moved off the host's screen and onto the phone of whoever holds
+   * the board, which makes this the one client message worth being strict
+   * about: it steals a turn rather than merely misreporting one.
+   */
+  it("takes a pick from the phone that holds the board", async () => {
+    const { host, phone } = await setUpGame();
+    host.send({
+      type: "host",
+      action: { type: "adjustScore", playerId: phone.playerId!, delta: 0 },
+    });
+    // Give this phone the board, the way winning a clue would.
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c0q0" } });
+    openBuzzers(host);
+    await settle();
+    phone.send({ type: "buzz", pressedAt: Date.now() });
+    await settle(250);
+    host.send({ type: "host", action: { type: "judge", correct: true } });
+    host.send({ type: "host", action: { type: "backToBoard" } });
+    await settle();
+
+    expect(phone.view.me?.hasControl).toBe(true);
+    expect(phone.view.phase).toBe("board");
+    // And the board is on the phone to pick from - names and values, never a
+    // clue or an answer.
+    expect(phone.view.board?.categories.length).toBeGreaterThan(0);
+    expect(phone.view.board?.categories[0]?.tiles[0]).not.toHaveProperty("clue");
+
+    phone.send({ type: "pickClue", clueId: "r0c0q1" });
+    await settle();
+    expect(host.view.phase).toBe("clue");
+    expect(host.view.clue?.id).toBe("r0c0q1");
+  });
+
+  it("refuses a pick from a phone that does not hold the board", async () => {
+    const { host, phone } = await setUpGame();
+    const other = new TestClient();
+    await other.open();
+    other.send({ type: "hello", surface: "buzz", name: "Ivan" });
+    await settle();
+
+    host.send({
+      type: "host",
+      action: { type: "renamePlayer", playerId: phone.playerId!, name: "Priya" },
+    });
+    await settle();
+    expect(host.view.phase).toBe("board");
+    expect(other.view.me?.hasControl).toBe(false);
+
+    other.send({ type: "pickClue", clueId: "r0c0q0" });
+    await settle();
+    // Nothing happened, and nothing was said - a stray tap is not an error.
+    expect(host.view.phase).toBe("board");
+    expect(other.errors).toEqual([]);
+  });
+});
+
 describe("permissions", () => {
   it("refuses host intents from a phone", async () => {
     const { host, phone } = await setUpGame();

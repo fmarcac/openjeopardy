@@ -515,6 +515,23 @@ function writtenReset(): Pick<
   };
 }
 
+/**
+ * Freeze a Daily Double's field and move on to the wagers.
+ *
+ * Sorted lowest score first here, once, so the reveal builds the same way
+ * Final's does rather than following the order thumbs landed in.
+ */
+function closeBuyIn(state: GameState): GameState {
+  const field = [...fieldPlayers(state)].sort(byScoreThenName);
+  return {
+    ...state,
+    ...clocksOff,
+    phase: "dailyDoubleWager",
+    buzzersOpen: false,
+    writtenField: field.map((player) => player.id),
+  };
+}
+
 /** Every clock off, without disturbing anything else about the clue. */
 const clocksOff = {
   buzzArming: false,
@@ -769,10 +786,15 @@ export function reduce(state: GameState, action: Action): GameState {
         if (!state.buzzersOpen) return state;
         if (!findPlayer(state, action.playerId)) return state;
         if (state.writtenField.includes(action.playerId)) return state;
-        return {
+        const joined: GameState = {
           ...state,
           writtenField: [...state.writtenField, action.playerId],
         };
+        // Everybody is in, so the rest of the window is dead time. Close it now
+        // rather than making a room that has already decided watch a bar drain.
+        return joined.writtenField.length >= joined.players.length
+          ? closeBuyIn(joined)
+          : joined;
       }
 
       if (state.phase !== "clue" || !state.buzzersOpen) return state;
@@ -813,19 +835,7 @@ export function reduce(state: GameState, action: Action): GameState {
 
     case "closeBuyIn":
     case "buzzWindowExpired": {
-      // The buy-in window closing is the moment a Daily Double's field is
-      // frozen. Sorted lowest score first here, once, so the reveal builds the
-      // same way Final's does rather than following the order thumbs landed in.
-      if (state.phase === "dailyDoubleBuzz") {
-        const field = [...fieldPlayers(state)].sort(byScoreThenName);
-        return {
-          ...state,
-          ...clocksOff,
-          phase: "dailyDoubleWager",
-          buzzersOpen: false,
-          writtenField: field.map((player) => player.id),
-        };
-      }
+      if (state.phase === "dailyDoubleBuzz") return closeBuyIn(state);
       if (action.type === "closeBuyIn") return state;
 
       if (state.phase !== "clue" || state.answeringPlayerId !== null)
@@ -1045,13 +1055,18 @@ export function reduce(state: GameState, action: Action): GameState {
       // Only the field writes. On a Daily Double that is whoever bought in; in
       // Final it is whoever was in the black when the round was frozen.
       if (!state.writtenField.includes(action.playerId)) return state;
-      return {
+      const answered: GameState = {
         ...state,
         writtenResponses: {
           ...state.writtenResponses,
           [action.playerId]: action.response,
         },
       };
+      // The last response is in, so the clock has nothing left to count and the
+      // think music has nothing left to think about. Straight to the reveal.
+      return allSubmitted(answered, answered.writtenResponses)
+        ? reduce(answered, { type: "beginWrittenReveal" })
+        : answered;
     }
 
     case "beginWrittenReveal": {

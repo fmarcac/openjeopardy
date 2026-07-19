@@ -35,11 +35,18 @@ import {
 } from "../shared/protocol.js";
 import type { ClientView } from "../shared/views.js";
 import { nudgeTooEarly, renderBuzzer } from "./buzzer.js";
-import { armsAt, currentMode, currentPanel, waitingMessage } from "./modes.js";
+import {
+  armsAt,
+  currentMode,
+  currentPanel,
+  standbySub,
+  waitingMessage,
+} from "./modes.js";
 import {
   renderFinalResponse,
   renderHeader,
   renderJoin,
+  renderPicker,
   renderStatus,
   renderWager,
   renderWaiting,
@@ -125,6 +132,7 @@ function signature(view: ClientView, context: RenderContext): string {
     me.name,
     online,
     waitingMessage(view) ?? "",
+    standbySub(view) ?? "",
     view.written?.text ?? "",
   ].join("|");
 }
@@ -145,6 +153,9 @@ function render(view: ClientView, context: RenderContext): Node {
       break;
     case "final":
       frame.append(renderFinalResponse(view, context));
+      break;
+    case "pick":
+      frame.append(renderPicker(view, context));
       break;
     case "waiting":
       frame.append(renderWaiting(waitingMessage(view)!));
