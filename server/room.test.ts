@@ -502,3 +502,51 @@ describe("test mode", () => {
     expect(wagered, "no simulated wager arrived").toBeDefined();
   }, 15_000);
 });
+
+/**
+ * The Daily Double answer clock.
+ *
+ * Nobody rings in on a Daily Double, so `resolveBuzz` - which is what starts
+ * the answer clock on an ordinary clue - never runs. The clue used to arrive
+ * with a clock reading 0.0s and the player had no idea how long they had.
+ */
+describe("the Daily Double clock", () => {
+  it("is running by the time the clue appears", async () => {
+    const { board, host, phone } = await setUpGame();
+
+    // r0c2q4 is the demo's first-round Daily Double.
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c2q4" } });
+    await settle();
+    expect(host.view.phase).toBe("dailyDoubleWager");
+    // No clock yet - the player has not seen the question.
+    expect(host.view.answerDueAt).toBeNull();
+
+    const before = Date.now();
+    phone.send({ type: "submitWager", amount: 400 });
+    await settle();
+
+    expect(host.view.phase).toBe("clue");
+    const due = host.view.answerDueAt;
+    expect(due, "no answer clock was started").not.toBeNull();
+    // A full window, starting now rather than at zero.
+    expect(due! - before).toBeGreaterThan(20_000);
+    expect(due! - before).toBeLessThanOrEqual(26_000);
+
+    // Every surface counts down against the same instant.
+    expect(board.view.answerDueAt).toBe(due);
+    expect(phone.view.answerDueAt).toBe(due);
+  });
+
+  it("puts whoever wagered on the hook, not whoever held the board", async () => {
+    const { host, phone } = await setUpGame();
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c2q4" } });
+    await settle();
+
+    phone.send({ type: "submitWager", amount: 300 });
+    await settle();
+
+    const me = host.view.players.find((player) => player.name === "Priya");
+    expect(me?.isAnswering).toBe(true);
+    expect(me?.wager).toBe(300);
+  });
+});

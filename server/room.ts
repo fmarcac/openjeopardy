@@ -29,7 +29,6 @@ import {
 import { project } from "../src/shared/views.js";
 import demoGame from "../games/demo.json" with { type: "json" };
 import {
-  ANSWER_WINDOW_MS,
   BUZZ_ARM_MS,
   BUZZ_GRACE_MS,
   BUZZ_WINDOW_MS,
@@ -130,8 +129,10 @@ export class Room {
       removePlayer: (playerId) =>
         this.dispatch({ type: "removePlayer", playerId }),
       buzz: (playerId, pressedAt) => this.registerBuzz(playerId, pressedAt),
+      // `at` matters here too: a bot wagering on a Daily Double starts the same
+      // answer clock a person does.
       wager: (playerId, amount) =>
-        this.dispatch({ type: "submitWager", playerId, amount }),
+        this.dispatch({ type: "submitWager", playerId, amount, at: Date.now() }),
       finalResponse: (playerId, response) =>
         this.dispatch({ type: "submitFinalResponse", playerId, response }),
     };
@@ -548,12 +549,9 @@ export class Room {
         if (answering) {
           this.clearTimer("buzzWindow");
           this.broadcastEvent({ kind: "buzz", playerId: answering });
-          this.setTimer("answer", ANSWER_WINDOW_MS, () => {
-            // Advisory only: the clock is the show's, but the ruling stays the
-            // host's. Auto-docking a player because the host was mid-sentence
-            // is worse than a slightly generous clock.
-            this.broadcastEvent({ kind: "timeUp" });
-          });
+          // The answer clock is armed by `afterTransition`, off the deadline
+          // itself, so that a Daily Double - which never comes through here -
+          // gets one too.
         }
       });
     }
@@ -580,6 +578,26 @@ export class Room {
       this.broadcastEvent({ kind: "buzzArming" });
       this.setTimer("buzzArm", BUZZ_ARM_MS, () =>
         this.dispatch({ type: "openBuzzersNow", at: Date.now() }),
+      );
+    }
+
+    /*
+     * The answer clock just started, so arm the sting that ends it.
+     *
+     * Driven off the deadline appearing rather than off the buzz path, because
+     * there are two ways to get on the hook and only one of them involves a
+     * buzzer. A Daily Double is wagered, not rung in, so it never passed
+     * through `registerBuzz` - its clock ran down to zero in silence with
+     * nothing to mark the end of it.
+     *
+     * Advisory, like the clock itself: it makes a noise, it does not dock
+     * anybody. The ruling stays the host's.
+     */
+    if (before.answerDueAt === null && after.answerDueAt !== null) {
+      this.setTimer(
+        "answer",
+        Math.max(0, after.answerDueAt - Date.now()),
+        () => this.broadcastEvent({ kind: "timeUp" }),
       );
     }
 
