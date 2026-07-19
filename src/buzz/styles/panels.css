@@ -26,7 +26,7 @@
 
 .panel__hint {
   font-family: var(--font-mono);
-  font-size: 0.8rem;
+  font-size: var(--text-xs);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-dim);
@@ -35,7 +35,7 @@
 .panel__clue {
   font-family: var(--font-clue);
   font-weight: 600;
-  font-size: 1.15rem;
+  font-size: var(--text-lg);
   line-height: 1.4;
   text-transform: uppercase;
   color: var(--text);
@@ -120,7 +120,7 @@
   padding: 0.9em;
   font-family: var(--font-board);
   font-weight: 800;
-  font-size: 1.6rem;
+  font-size: var(--text-2xl);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-on-accent);

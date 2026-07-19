@@ -53,7 +53,7 @@
   padding: 0.2em 0.7em;
   font-family: var(--font-mono);
   font-weight: 600;
-  font-size: clamp(0.7rem, 1.25vw, 1.1rem);
+  font-size: var(--board-chip);
   letter-spacing: 0.06em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -121,7 +121,7 @@
   padding: 0.1em 0.6em;
   font-family: var(--font-board);
   font-weight: 800;
-  font-size: clamp(0.8rem, 1.5vw, 1.5rem);
+  font-size: var(--board-chip);
   line-height: 1.15;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -193,7 +193,7 @@
 .podium__name {
   font-family: var(--font-board);
   font-weight: 700;
-  font-size: clamp(0.85rem, 1.5vw, 1.5rem);
+  font-size: var(--board-name);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--parchment);
@@ -266,7 +266,7 @@
   font-family: var(--font-mono);
   letter-spacing: 0.35em;
   text-transform: uppercase;
-  font-size: clamp(0.8rem, 1.3vw, 1.1rem);
+  font-size: var(--board-label);
   color: var(--parchment-dim);
 }
 

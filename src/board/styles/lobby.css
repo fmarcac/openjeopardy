@@ -44,7 +44,7 @@
 
 .lobby__label {
   font-family: var(--font-mono);
-  font-size: clamp(0.7rem, 1vw, 0.9rem);
+  font-size: var(--board-label);
   letter-spacing: 0.28em;
   text-transform: uppercase;
   color: var(--parchment-dim);
@@ -89,7 +89,7 @@
 
 .lobby__hint {
   font-family: var(--font-mono);
-  font-size: clamp(0.75rem, 1.1vw, 1rem);
+  font-size: var(--board-label);
   letter-spacing: 0.1em;
   color: var(--parchment-dim);
 }

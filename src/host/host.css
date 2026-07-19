@@ -53,14 +53,14 @@
 }
 
 .eyebrow {
-  font-size: 0.68rem;
+  font-size: var(--text-xs);
   letter-spacing: 0.22em;
   text-transform: uppercase;
   color: var(--text-dim);
 }
 
 .hint {
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   line-height: 1.6;
   color: var(--text-dim);
 }
@@ -88,7 +88,7 @@ kbd {
   border-radius: 1px;
   background: var(--board-flat);
   font-family: var(--font-mono);
-  font-size: 0.6rem;
+  font-size: var(--text-xs);
   color: var(--accent-text);
 }
 
@@ -104,7 +104,7 @@ kbd {
 .round-badge {
   font-family: var(--font-board);
   font-weight: 800;
-  font-size: 1.6rem;
+  font-size: var(--text-2xl);
   line-height: 0.9;
   text-transform: uppercase;
   color: var(--accent-text);
@@ -113,7 +113,7 @@ kbd {
 .room-code {
   font-family: var(--font-board);
   font-weight: 800;
-  font-size: 2.6rem;
+  font-size: var(--text-3xl);
   line-height: 1;
   letter-spacing: 0.12em;
   color: var(--text);
@@ -146,7 +146,7 @@ kbd {
 .stage-head__category {
   font-family: var(--font-board);
   font-weight: 700;
-  font-size: 1.5rem;
+  font-size: var(--text-xl);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text);
@@ -155,13 +155,13 @@ kbd {
 .stage-head__value {
   font-family: var(--font-board);
   font-weight: 800;
-  font-size: 1.6rem;
+  font-size: var(--text-xl);
   color: var(--accent-text);
 }
 
 .clue-read {
   font-family: var(--font-clue);
-  font-size: 1.3rem;
+  font-size: var(--text-xl);
   line-height: 1.45;
   color: var(--text);
 }
@@ -175,7 +175,7 @@ kbd {
 }
 
 .answer-box__label {
-  font-size: 0.68rem;
+  font-size: var(--text-xs);
   letter-spacing: 0.22em;
   text-transform: uppercase;
   color: var(--accent-text);
@@ -185,7 +185,7 @@ kbd {
 .answer-box__text {
   font-family: var(--font-clue);
   font-weight: 700;
-  font-size: 1.5rem;
+  font-size: var(--text-xl);
   line-height: 1.25;
   color: var(--accent-text);
 }
@@ -202,7 +202,7 @@ kbd {
 .showcase-name {
   font-family: var(--font-board);
   font-weight: 800;
-  font-size: 2.6rem;
+  font-size: var(--text-3xl);
   line-height: 1;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -217,7 +217,7 @@ kbd {
   gap: 0.6rem;
   padding: 0.3rem 0;
   border-bottom: 1px solid var(--line-faint);
-  font-size: 0.78rem;
+  font-size: var(--text-xs);
 }
 
 .peek__value {
@@ -245,14 +245,14 @@ kbd {
 .buzz-status__name {
   font-family: var(--font-board);
   font-weight: 800;
-  font-size: 1.9rem;
+  font-size: var(--text-2xl);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--player-color, var(--gold));
 }
 
 .buzz-status__queue {
-  font-size: 0.8rem;
+  font-size: var(--text-xs);
   color: var(--text-dim);
 }
 
@@ -265,7 +265,7 @@ kbd {
 }
 
 .clock__value {
-  font-size: 1.9rem;
+  font-size: var(--text-2xl);
   font-weight: 600;
   color: var(--text);
   /* Fixed width so 10.0 → 9.9 doesn't shuffle everything beside it. */

@@ -61,7 +61,7 @@
 .buzzer__sub {
   padding-bottom: 0.5rem;
   font-family: var(--font-mono);
-  font-size: 0.8rem;
+  font-size: var(--text-xs);
   letter-spacing: 0.18em;
   text-transform: uppercase;
   text-align: center;
@@ -260,7 +260,7 @@
 .race__place {
   font-family: var(--font-board);
   font-weight: 800;
-  font-size: 1.6rem;
+  font-size: var(--text-2xl);
   line-height: 1;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -273,7 +273,7 @@
 
 .race__time {
   font-family: var(--font-mono);
-  font-size: 1rem;
+  font-size: var(--text-md);
   font-variant-numeric: tabular-nums;
   opacity: 0.9;
 }
@@ -281,7 +281,7 @@
 /* The part that actually matters: by how much, in words. */
 .race__gap {
   font-family: var(--font-mono);
-  font-size: 0.78rem;
+  font-size: var(--text-xs);
   letter-spacing: 0.02em;
   opacity: 0.78;
 }
@@ -292,7 +292,7 @@
   padding-top: 0.35rem;
   border-top: 1px solid rgb(255 255 255 / 0.14);
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: var(--text-xs);
   line-height: 1.5;
   opacity: 0.6;
   overflow: hidden;
@@ -307,7 +307,7 @@
   }
 
   .race__place {
-    font-size: 1.15rem;
+    font-size: var(--text-lg);
   }
 
   .race__others {

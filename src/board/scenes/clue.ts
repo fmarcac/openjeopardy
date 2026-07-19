@@ -78,7 +78,7 @@ function renderRace(view: ClientView): HTMLElement | null {
         index > 0
           ? h("span", {
               class: "race__gap",
-              text: `+${Math.round(entry.deltaMs)}`,
+              text: `+${Math.round(entry.deltaMs)}ms`,
             })
           : null,
       ),

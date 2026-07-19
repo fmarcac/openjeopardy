@@ -57,7 +57,7 @@
 .buzz-head__name {
   font-family: var(--font-board);
   font-weight: 800;
-  font-size: 1.5rem;
+  font-size: var(--text-xl);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--player-color, var(--gold));
@@ -70,7 +70,7 @@
 .buzz-head__rank {
   flex: none;
   font-family: var(--font-mono);
-  font-size: 0.62rem;
+  font-size: var(--text-xs);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-dim);
@@ -84,7 +84,7 @@
 .buzz-head__score {
   font-family: var(--font-board);
   font-weight: 800;
-  font-size: 1.8rem;
+  font-size: var(--text-2xl);
   color: var(--accent-text);
   font-variant-numeric: tabular-nums;
 }
@@ -117,7 +117,7 @@
 
 .status {
   font-family: var(--font-mono);
-  font-size: 0.72rem;
+  font-size: var(--text-xs);
   letter-spacing: 0.16em;
   text-transform: uppercase;
   text-align: center;
@@ -141,7 +141,7 @@
 
   .buzz-head__name,
   .buzz-head__score {
-    font-size: 1.1rem;
+    font-size: var(--text-lg);
   }
 
   .join {

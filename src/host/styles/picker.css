@@ -21,7 +21,7 @@
   padding: 0.4em 0.3em;
   font-family: var(--font-board);
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: var(--text-sm);
   line-height: 1.05;
   letter-spacing: 0.03em;
   text-align: center;
@@ -37,7 +37,7 @@
   padding: 0.75em 0.3em;
   font-family: var(--font-board);
   font-weight: 800;
-  font-size: 1.35rem;
+  font-size: var(--text-xl);
   line-height: 1;
   color: var(--accent-text);
   background: var(--board-flat);

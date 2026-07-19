@@ -85,6 +85,35 @@
   --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", monospace;
   --font-hand: "Caveat", "Segoe Script", cursive;
 
+  /* === TYPE SCALE ========================================================
+   *
+   * Everything that is not display type comes from here. It grew to 71 ad-hoc
+   * font sizes, with a floor around 0.6rem - under ten pixels - on labels the
+   * room is actually meant to read.
+   *
+   * Two scales, because the surfaces are looked at from different distances:
+   * the cockpit is a laptop at arm's length and sizes in `rem`; the board is a
+   * television across a room and sizes against the viewport. The phone uses the
+   * cockpit scale, since it is also held at arm's length.
+   *
+   * **Nothing goes below `--text-xs`.** 0.8rem is 12.8px, which is already
+   * small for a label somebody reads once, under pressure, at a party.
+   */
+  --text-xs: 0.85rem; /* 13.6px - the floor, for labels and small print */
+  --text-sm: 0.95rem; /* 15.2px - controls */
+  --text-md: 1.05rem;
+  --text-lg: 1.2rem;
+  --text-xl: 1.45rem; /* what the host reads aloud */
+  --text-2xl: 1.85rem;
+  --text-3xl: 2.4rem;
+
+  /* The board's own scale. Minimums are higher than the cockpit's because even
+     the smallest viewport has to stay legible from a sofa. */
+  --board-label: clamp(0.9rem, 1.15vw, 1.2rem);
+  --board-chip: clamp(1rem, 1.35vw, 1.4rem);
+  --board-name: clamp(1.15rem, 1.8vw, 1.9rem);
+  --board-sub: clamp(1.1rem, 1.6vw, 1.6rem);
+
   /* Board type is set in viewport units - it's read from a sofa, not a desk. */
   /*
    * Category names, read from a sofa.

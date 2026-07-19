@@ -29,7 +29,7 @@
 .player-row__name {
   font-family: var(--font-board);
   font-weight: 700;
-  font-size: 1.15rem;
+  font-size: var(--text-lg);
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--player-color, var(--text));
@@ -39,7 +39,7 @@
 }
 
 .player-row__score {
-  font-size: 1.15rem;
+  font-size: var(--text-lg);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -57,7 +57,7 @@
   align-items: center;
   gap: 0.35rem;
   margin-top: 0.4rem;
-  font-size: 0.7rem;
+  font-size: var(--text-xs);
   color: var(--text-dim);
 }
 
@@ -73,7 +73,7 @@
 
 .tag {
   padding: 0.15em 0.5em;
-  font-size: 0.65rem;
+  font-size: var(--text-xs);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   border: 1px solid currentColor;
@@ -111,7 +111,7 @@
   min-width: 1.9rem;
   padding: 0.25em 0.4em;
   font-family: var(--font-mono);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   line-height: 1;
   color: var(--text-dim);
   background: var(--surface-1);

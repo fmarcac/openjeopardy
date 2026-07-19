@@ -11,7 +11,7 @@
 
 .on-deck__label {
   font-family: var(--font-mono);
-  font-size: clamp(0.65rem, 1vw, 0.95rem);
+  font-size: var(--board-label);
   letter-spacing: 0.28em;
   text-transform: uppercase;
   color: var(--parchment-dim);
@@ -208,7 +208,7 @@
 
 .showcase__count {
   font-family: var(--font-mono);
-  font-size: clamp(0.6rem, 0.9vw, 0.85rem);
+  font-size: var(--board-label);
   letter-spacing: 0.3em;
   color: var(--parchment-dim);
 }
@@ -227,7 +227,7 @@
 
 .showcase__range {
   font-family: var(--font-mono);
-  font-size: clamp(0.6rem, 0.9vw, 0.85rem);
+  font-size: var(--board-label);
   letter-spacing: 0.22em;
   color: var(--parchment-dim);
 }
