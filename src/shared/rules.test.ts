@@ -662,11 +662,16 @@ describe("Daily Double", () => {
     expect(state.phase).toBe("dailyDoubleReveal");
   });
 
-  it("hands the board back to a correct picker, and reveals the answer", () => {
+  /**
+   * One click, not two. The reveal beat has just shown the answer to the room,
+   * so stopping at `clueResolved` would put it on a second screen and ask the
+   * host to click past it.
+   */
+  it("goes straight back to the board, marking the clue played", () => {
     let state = playThrough({ a: true, b: true });
     state = run(state, { type: "finishWrittenReveal" });
-    expect(state.phase).toBe("clueResolved");
-    expect(state.answerRevealed).toBe(true);
+    expect(state.phase).toBe("board");
+    expect(state.playedClueIds).toContain("r0c0q3");
     // Both were right; the picker keeps their own board.
     expect(state.controlPlayerId).toBe("a");
   });
@@ -679,14 +684,15 @@ describe("Daily Double", () => {
 
   /**
    * Nobody right leaves a picker who got their own pick wrong holding the
-   * board, so they are marked missed and `backToBoard` draws somebody new -
-   * the rule that already exists for an ordinary clue.
+   * board, so the draw `backToBoard` already does for an ordinary clue has to
+   * happen here too - it is the same rule and this round is no exception.
    */
   it("costs a picker the board when nobody got it right", () => {
-    let state = playThrough({ a: false, b: false });
-    state = run(state, { type: "finishWrittenReveal" });
-    expect(state.lockedOutPlayerIds).toContain("a");
-    state = run(state, { type: "backToBoard", nextPickerId: "b" });
+    const state = run(playThrough({ a: false, b: false }), {
+      type: "finishWrittenReveal",
+      nextPickerId: "b",
+    });
+    expect(state.phase).toBe("board");
     expect(state.controlPlayerId).toBe("b");
   });
 

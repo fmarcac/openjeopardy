@@ -13,7 +13,7 @@ import {
   THEME_LABEL,
 } from "../../client/theme.js";
 import type { ClientView } from "../../shared/views.js";
-import { eyebrow, hint } from "../ui.js";
+import { button, eyebrow, hint, type Cockpit } from "../ui.js";
 
 function renderMinimap(view: ClientView): HTMLElement {
   const board = view.board!;
@@ -67,7 +67,32 @@ function renderThemeToggle(): HTMLElement {
   return button;
 }
 
-export function renderRail(view: ClientView): HTMLElement {
+/**
+ * Auto mode, on the rail rather than in the stage.
+ *
+ * The rail is the one column that is on screen in every phase, which is the
+ * requirement: the pacing can be handed over before the game starts and taken
+ * back in the middle of it, without hunting for where the switch went.
+ */
+function renderAutoToggle({ view, act }: Cockpit): HTMLElement[] {
+  const on = view.autoMode === true;
+  return [
+    eyebrow("Pacing"),
+    hint(
+      on
+        ? "The room is running itself. Pick a square and rule on the answers - everything else moves on its own."
+        : "You drive: open the buzzers, reveal, and return to the board yourself.",
+    ),
+    button({
+      text: on ? "Auto - on" : "Auto - off",
+      primary: on,
+      onClick: () => act({ type: "setAutoMode", on: !on }),
+    }),
+  ];
+}
+
+export function renderRail(cockpit: Cockpit): HTMLElement {
+  const { view } = cockpit;
   const pane = h("div", { class: "pane" });
 
   if (view.board) {
@@ -82,6 +107,7 @@ export function renderRail(view: ClientView): HTMLElement {
     eyebrow("Room"),
     h("div", { class: "room-code", text: view.roomCode }),
     hint(view.joinUrl),
+    ...renderAutoToggle(cockpit),
     eyebrow("Theme"),
     renderThemeToggle(),
   );

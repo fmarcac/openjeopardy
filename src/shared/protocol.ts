@@ -54,6 +54,12 @@ export type HostAction =
   /** Fill the room with simulated players and deal the demo game. */
   | { type: "startTestMode"; players?: number }
   | { type: "stopTestMode" }
+  /**
+   * Hand the pacing to the room. With this on the host is never asked to press
+   * Continue, Reveal or Back to the board - only to pick a square and to rule
+   * on a spoken answer, which no server can do for them.
+   */
+  | { type: "setAutoMode"; on: boolean }
   | { type: "openBuzzers" }
   /** Stop taking buy-ins on a Daily Double and get on with the wagers. */
   | { type: "closeBuyIn" }

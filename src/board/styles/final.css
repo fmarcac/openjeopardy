@@ -90,6 +90,8 @@
 .reveal-card {
   flex: 1 1 14rem;
   max-width: 26rem;
+  /* Without this a long response refuses to shrink and pushes the row wide. */
+  min-width: 0;
   display: grid;
   gap: 0.5rem;
   justify-items: center;
@@ -109,25 +111,39 @@
   color: var(--player-color, var(--parchment));
 }
 
+/*
+ * The handwriting.
+ *
+ * Sized for a whole field on screen at once rather than one card at a time -
+ * at the old size a three-word response ran off the side of its own card, and
+ * the reveal now shows every player, not just the one being turned.
+ *
+ * It wraps, so the write-on can no longer animate `width` against a single
+ * line. A left-to-right `clip-path` wipe does the same job over several lines:
+ * the pen still moves, and nothing is ever clipped by it afterwards.
+ */
 .reveal-card__response {
   font-family: var(--font-hand);
   font-weight: 600;
-  font-size: clamp(2.2rem, 6vw, 6rem);
-  line-height: 1.1;
+  font-size: clamp(1.3rem, 2.8vw, 3rem);
+  line-height: 1.15;
   color: var(--parchment);
   text-align: center;
-  /* Written on, left to right, like a pen moving. */
-  overflow: hidden;
-  white-space: nowrap;
-  animation: write-on 900ms steps(28, end) both;
+  overflow-wrap: anywhere;
+  animation: write-on 700ms var(--ease-out) both;
+}
+
+/* The card being turned right now carries the room, so it gets the size. */
+.reveal-card--spotlit .reveal-card__response {
+  font-size: clamp(1.7rem, 4vw, 4.2rem);
 }
 
 @keyframes write-on {
   from {
-    width: 0;
+    clip-path: inset(0 100% 0 0);
   }
   to {
-    width: 100%;
+    clip-path: inset(0 0 0 0);
   }
 }
 

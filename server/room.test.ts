@@ -14,6 +14,7 @@ import { WebSocket } from "ws";
 
 import { attachGameServer } from "./attach.js";
 import {
+  BUZZ_ARM_MS,
   BUZZ_WINDOW_MS,
   MAX_EARLY_PENALTY_MS,
   type ClientMessage,
@@ -648,13 +649,12 @@ describe("a Daily Double, over the wire", () => {
     expect(board.view.written?.answer).toBeTruthy();
     expect(host.view.players[0]?.score).toBe(400);
 
+    // One click back to the board: the answer was just on screen, so there is
+    // no second screen showing it again to click past.
     host.send({ type: "host", action: { type: "finishWrittenReveal" } });
     await settle();
-    expect(host.view.phase).toBe("clueResolved");
-
-    host.send({ type: "host", action: { type: "backToBoard" } });
-    await settle();
     expect(host.view.phase).toBe("board");
+    expect(host.view.board?.categories[2]?.tiles[4]?.played).toBe(true);
   });
 
   it("never sends the answer to a phone, at any point in the round", async () => {
@@ -663,7 +663,12 @@ describe("a Daily Double, over the wire", () => {
     await settle();
 
     const seen: string[] = [];
-    const record = () => seen.push(JSON.stringify(phone.view));
+    let answerSeen = "";
+    const record = () => {
+      seen.push(JSON.stringify(phone.view));
+      answerSeen =
+        host.view.written?.answer ?? host.view.clue?.answer ?? answerSeen;
+    };
 
     for (const action of [
       { type: "closeBuyIn" },
@@ -681,8 +686,91 @@ describe("a Daily Double, over the wire", () => {
     }
     record();
 
-    const answer = host.view.written?.answer ?? host.view.clue?.answer;
+    // Grab it from the host before the round ends and the clue goes away.
+    const answer = answerSeen;
     expect(answer, "the host never had an answer to leak").toBeTruthy();
     for (const payload of seen) expect(payload).not.toContain(answer);
   });
+});
+
+/**
+ * Auto mode, over the wire.
+ *
+ * `server/auto.test.ts` pins down the pacing policy; this proves the room
+ * actually runs it - that the timers fire, that a step reaches the reducer, and
+ * that the two things auto mode must never do to a host still hold.
+ */
+describe("auto mode", () => {
+  it("carries the room from a pick to open buzzers with no host input", async () => {
+    const { host, phone } = await setUpGame();
+    host.send({ type: "host", action: { type: "setAutoMode", on: true } });
+    await settle();
+    expect(host.view.autoMode).toBe(true);
+
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c0q0" } });
+    await settle();
+    // Nothing yet - the clue is being read aloud.
+    expect(host.view.buzzArming).toBe(false);
+    expect(host.view.buzzersOpen).toBe(false);
+
+    // The demo's first clue is 14 words, so about 4.9s of reading before the
+    // count-in starts - and nobody has touched anything.
+    await settle(5_400);
+    expect(host.view.buzzArming).toBe(true);
+    await settle(BUZZ_ARM_MS + 200);
+    expect(host.view.buzzersOpen).toBe(true);
+    expect(phone.view.me?.canBuzz).toBe(true);
+  }, 20_000);
+
+  /** The one thing it must never do: click past the host's ruling. */
+  it("stops and waits when somebody is on the hook", async () => {
+    const { host, phone } = await setUpGame();
+    host.send({ type: "host", action: { type: "setAutoMode", on: true } });
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c0q0" } });
+    await settle();
+    openBuzzers(host);
+    await settle();
+
+    phone.send({ type: "buzz", pressedAt: Date.now() });
+    await settle(300);
+    expect(host.view.players[0]?.isAnswering).toBe(true);
+
+    // Well past every beat in the file. Still waiting on a human.
+    await settle(9_000);
+    expect(host.view.phase).toBe("clue");
+    expect(host.view.players[0]?.isAnswering).toBe(true);
+  }, 20_000);
+
+  it("returns to the board on its own once the host has ruled", async () => {
+    const { host, phone } = await setUpGame();
+    host.send({ type: "host", action: { type: "setAutoMode", on: true } });
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c0q0" } });
+    await settle();
+    openBuzzers(host);
+    await settle();
+    phone.send({ type: "buzz", pressedAt: Date.now() });
+    await settle(300);
+
+    host.send({ type: "host", action: { type: "judge", correct: true } });
+    await settle();
+    expect(host.view.phase).toBe("clueResolved");
+
+    await settle(5_400);
+    expect(host.view.phase).toBe("board");
+  }, 20_000);
+
+  it("gives the pacing straight back when it is switched off", async () => {
+    const { host } = await setUpGame();
+    host.send({ type: "host", action: { type: "setAutoMode", on: true } });
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c0q0" } });
+    await settle();
+    host.send({ type: "host", action: { type: "setAutoMode", on: false } });
+    await settle();
+    expect(host.view.autoMode).toBe(false);
+
+    // Long past the reading time: without auto mode nothing moves by itself.
+    await settle(6_000);
+    expect(host.view.buzzArming).toBe(false);
+    expect(host.view.buzzersOpen).toBe(false);
+  }, 20_000);
 });

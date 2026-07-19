@@ -123,3 +123,13 @@ export function judgeButtons(
 
   return h("div", { class: "judge" }, ruling(true), ruling(false));
 }
+
+/**
+ * In auto mode this button is optional: the room will do it on its own in a
+ * few seconds. It stays on screen as an override for a host who wants to
+ * hurry, but it is demoted so nothing on the stage reads as "you must act" -
+ * which is the entire point of handing the pacing over.
+ */
+export function carryOn(view: ClientView): boolean {
+  return view.autoMode !== true;
+}

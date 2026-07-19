@@ -187,6 +187,8 @@ export interface ClientView {
   readonly categoryRevealIndex: number;
   /** The room is full of simulated players. Shown so nobody mistakes it for a game. */
   readonly testMode: boolean;
+  /** The room is pacing itself. Host only - it changes nothing for a player. */
+  readonly autoMode?: boolean;
   readonly players: readonly PlayerView[];
   readonly board: BoardView | null;
   readonly clue: ClueView | null;
@@ -579,6 +581,8 @@ export interface ProjectionExtras {
   /** Which players the server is driving itself. */
   readonly botIds?: ReadonlySet<string>;
   readonly testMode?: boolean;
+  /** The room is pacing itself, so the host is not asked to press Continue. */
+  readonly autoMode?: boolean;
 }
 
 export function project(
@@ -592,7 +596,7 @@ export function project(
   const places = ranks(state);
   const revealed = revealedWriters(state);
   const includePrivate = surface === "host";
-  const { bank, botIds, testMode = false } = extras;
+  const { bank, botIds, testMode = false, autoMode = false } = extras;
 
   return {
     surface,
@@ -608,6 +612,7 @@ export function project(
     roundCount: state.game?.rounds.length ?? 0,
     categoryRevealIndex: state.categoryRevealIndex,
     testMode,
+    ...(surface === "host" ? { autoMode } : {}),
     players: state.players.map((player) =>
       projectPlayer(
         state,

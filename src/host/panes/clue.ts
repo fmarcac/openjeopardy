@@ -17,6 +17,7 @@ import {
 import type { ClientView, PlayerView } from "../../shared/views.js";
 import { answeringPlayer, canJudge, canOpenBuzzers, stake } from "../selectors.js";
 import {
+  carryOn,
   actions,
   answerBox,
   button,
@@ -134,13 +135,13 @@ export function renderClue({ view, context, act }: Cockpit): HTMLElement {
         view.buzzArming &&
         button({
           text: "Open now",
-          primary: true,
+          primary: carryOn(view),
           onClick: () => act({ type: "openBuzzersNow" }),
         }),
       canOpenBuzzers(view) &&
         button({
           text: "Open buzzers",
-          primary: true,
+          primary: carryOn(view),
           onClick: () => act({ type: "openBuzzers" }),
         }),
       isLive &&
@@ -151,7 +152,7 @@ export function renderClue({ view, context, act }: Cockpit): HTMLElement {
       view.phase === "clueResolved" &&
         button({
           text: "Back to the board",
-          primary: true,
+          primary: carryOn(view),
           onClick: () => act({ type: "backToBoard" }),
         }),
     ),

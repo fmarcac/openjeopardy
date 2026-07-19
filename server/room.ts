@@ -17,6 +17,7 @@ import {
   reloadBank,
   startGame as openLedgerGame,
 } from "./bank-store.js";
+import { AUTO_QUICK_MS, AUTO_WAGER_GRACE_MS, nextAutoStep } from "./auto.js";
 import { makePlayerId, makeRoomCode } from "./ids.js";
 import { Simulation, type SimulationRoom } from "./simulation.js";
 import {
@@ -25,6 +26,7 @@ import {
   reduce,
   EARLY_PRESS_SLOP_MS,
   NO_EARLY_PRESSES,
+  revealOrder,
   type Action,
   type EarlyPressTally,
   type GameState,
@@ -38,6 +40,7 @@ import {
   BUZZ_WINDOW_MS,
   type ClientMessage,
   type GameEvent,
+  type HostAction,
   type ServerMessage,
   type Surface,
 } from "../src/shared/protocol.js";
@@ -52,7 +55,11 @@ type TimerName =
   | "buzzWindow"
   | "buzzGrace"
   | "answer"
-  | "finalThink";
+  | "finalThink"
+  /** Auto mode's own beat: the next thing the room does to itself. */
+  | "auto"
+  /** Auto mode's backstop against a player who never wagers. */
+  | "wagerDeadline";
 
 export class Room {
   readonly code = makeRoomCode();
@@ -93,6 +100,12 @@ export class Room {
   } | null = null;
   /** Non-null while test mode is running. See `server/simulation.ts`. */
   private simulation: Simulation | null = null;
+  /**
+   * Auto mode. Not game state - it changes nothing about the rules, only who
+   * has to press the buttons - so it lives here and rides to the host on the
+   * projection, the same way test mode does.
+   */
+  private autoMode = false;
 
   constructor(private joinUrl: string) {}
 
@@ -337,8 +350,8 @@ export class Room {
   }
 
   private handleHostAction(
-    socket: WebSocket,
-    action: import("../src/shared/protocol.js").HostAction,
+    socket: WebSocket | null,
+    action: HostAction,
   ): void {
     switch (action.type) {
       case "loadGame": {
@@ -462,6 +475,15 @@ export class Room {
         this.broadcastState();
         return;
 
+      case "setAutoMode":
+        this.autoMode = action.on;
+        // Turning it on mid-game has to pick the room up wherever it is, not
+        // wait for the next transition to notice - the host has just put the
+        // controls down and expects it to carry on without them.
+        this.scheduleAuto();
+        this.broadcastState();
+        return;
+
       case "openBuzzers":
         this.dispatch({ type: "openBuzzers", at: Date.now() });
         return;
@@ -514,20 +536,20 @@ export class Room {
         this.dispatch(action as Action);
         return;
 
-      case "backToBoard": {
+      case "backToBoard":
         this.clearTimers();
-        // Drawn here rather than in the reducer, which stays pure. It is used
-        // only when whoever held the board got their own pick wrong.
-        const others = this.state.players.filter(
-          (player) => player.id !== this.state.controlPlayerId,
-        );
-        const drawn = others[Math.floor(Math.random() * others.length)];
+        this.dispatch({ type: "backToBoard", ...this.drawNextPicker() });
+        return;
+
+      // A Daily Double goes back to the board in one step, so it needs the
+      // same draw for the same reason.
+      case "finishWrittenReveal":
+        this.clearTimers();
         this.dispatch({
-          type: "backToBoard",
-          ...(drawn ? { nextPickerId: drawn.id } : {}),
+          type: "finishWrittenReveal",
+          ...this.drawNextPicker(),
         });
         return;
-      }
 
       case "nextRound": {
         this.clearTimers();
@@ -554,6 +576,78 @@ export class Room {
         // Every remaining host action maps one-to-one onto a rules action.
         this.dispatch(action as Action);
     }
+  }
+
+  // --- Auto mode ------------------------------------------------------------
+
+  /**
+   * Line up whatever the room does to itself next.
+   *
+   * Called after every transition, so it is always working from the state that
+   * is actually on screen. `nextAutoStep` is pure and decides *what* and *when*;
+   * this only owns the timer, which is the same split the reducer has with the
+   * rest of this file.
+   */
+  private scheduleAuto(): void {
+    this.clearTimer("auto");
+    this.clearTimer("wagerDeadline");
+    if (!this.autoMode) return;
+
+    this.armWagerDeadline();
+
+    const step = nextAutoStep(this.state);
+    if (!step) return;
+    this.setTimer("auto", step.delayMs, () => {
+      // The room may have moved since this was scheduled - a player buzzing, a
+      // host ruling. Only fire if the step still makes sense.
+      const current = nextAutoStep(this.state);
+      if (!current || current.action.type !== step.action.type) {
+        // The room moved without a dispatch reaching us. Pick the beat up
+        // again rather than leaving auto mode quietly stopped.
+        return this.scheduleAuto();
+      }
+      // Through the same door the host's own click comes in by, so a step
+      // gets the timer clearing and the ledger writes a click would have.
+      this.handleHostAction(null, step.action as HostAction);
+    });
+  }
+
+  /**
+   * A written round cannot start until every wager is in, which in auto mode
+   * means one player looking at their phone can stop the night. After a while
+   * the room wagers the minimum for anybody who has not, and moves on. Being
+   * bet the least you could have bet is a worse outcome than not playing, so
+   * this is never the *quiet* option - it just is not a deadlock.
+   */
+  private armWagerDeadline(): void {
+    const phase = this.state.phase;
+    if (phase !== "dailyDoubleWager" && phase !== "finalWager") return;
+
+    this.setTimer("wagerDeadline", AUTO_WAGER_GRACE_MS, () => {
+      for (const player of revealOrder(this.state)) {
+        if (this.state.wagers[player.id] !== undefined) continue;
+        this.dispatch({
+          type: "submitWager",
+          playerId: player.id,
+          amount: 0,
+          at: Date.now(),
+        });
+      }
+    });
+  }
+
+  /**
+   * Somebody other than whoever holds the board, drawn at random.
+   *
+   * Drawn here rather than in the reducer, which stays pure. Used only when the
+   * player who held the board got their own pick wrong.
+   */
+  private drawNextPicker(): { nextPickerId?: string } {
+    const others = this.state.players.filter(
+      (player) => player.id !== this.state.controlPlayerId,
+    );
+    const drawn = others[Math.floor(Math.random() * others.length)];
+    return drawn ? { nextPickerId: drawn.id } : {};
   }
 
   // --- Buzzing --------------------------------------------------------------
@@ -633,6 +727,10 @@ export class Room {
     if (next === before) return;
     this.state = next;
     this.afterTransition(before, next);
+    // After the room's own timers, so auto mode is always deciding against the
+    // state that is actually on screen - and its beat can never fight a clock
+    // `afterTransition` just set.
+    this.scheduleAuto();
     // After the room's own side effects, so the bots react to a settled state
     // and to the same events every other client just saw.
     this.simulation?.react(before, next);
@@ -704,7 +802,17 @@ export class Room {
         this.setTimer(
           "finalThink",
           Math.max(0, (after.finalDueAt ?? Date.now()) - Date.now()),
-          () => this.broadcastEvent({ kind: "timeUp" }),
+          () => {
+            this.broadcastEvent({ kind: "timeUp" });
+            // Out of time is a transition in auto mode, not just a noise. It
+            // cannot come from `nextAutoStep`, which has no clock to see the
+            // deadline pass with.
+            if (this.autoMode) {
+              this.setTimer("auto", AUTO_QUICK_MS, () =>
+                this.handleHostAction(null, { type: "beginWrittenReveal" }),
+              );
+            }
+          },
         );
       }
 
@@ -761,8 +869,12 @@ export class Room {
 
   // --- Sending --------------------------------------------------------------
 
-  private send(socket: WebSocket, message: ServerMessage): void {
-    if (socket.readyState !== 1) return;
+  /**
+   * `null` is not an error: auto mode drives host actions with no socket behind
+   * them, and an error meant for a click nobody made has nowhere to go.
+   */
+  private send(socket: WebSocket | null, message: ServerMessage): void {
+    if (!socket || socket.readyState !== 1) return;
     socket.send(JSON.stringify(message));
   }
 
@@ -784,6 +896,7 @@ export class Room {
         ...(this.simulation
           ? { botIds: this.simulation.playerIds, testMode: true }
           : {}),
+        autoMode: this.autoMode,
       }),
     });
   }

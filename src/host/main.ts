@@ -69,7 +69,7 @@ function render(view: ClientView, context: RenderContext): Node {
   const panes: Cockpit = { view, context, act };
   const frame = document.createDocumentFragment();
   frame.append(
-    renderRail(view),
+    renderRail(panes),
     renderStage(panes, notice, (file) => void loadFile(file)),
     renderPlayers(panes),
   );

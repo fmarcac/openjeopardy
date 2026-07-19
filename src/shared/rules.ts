@@ -456,7 +456,7 @@ export type Action =
   | { type: "beginWrittenReveal" }
   | { type: "judgeWritten"; correct: boolean }
   /** Leave the last reveal - where the correct response is showing - and move on. */
-  | { type: "finishWrittenReveal" }
+  | { type: "finishWrittenReveal"; nextPickerId?: string }
   | { type: "resetGame" };
 
 function mapPlayer(
@@ -874,19 +874,6 @@ export function reduce(state: GameState, action: Action): GameState {
       }));
       const lockedOut = [...state.lockedOutPlayerIds, player.id];
 
-      // A missed Daily Double ends the clue - no one else was ever in for it.
-      if (clue.dailyDouble) {
-        return {
-          ...state,
-          ...clocksOff,
-          phase: "clueResolved",
-          players: docked,
-          lockedOutPlayerIds: lockedOut,
-          answeringPlayerId: null,
-          answerRevealed: true,
-        };
-      }
-
       /*
        * Work down the queue this clue already has before reopening to the room.
        *
@@ -1135,14 +1122,32 @@ export function reduce(state: GameState, action: Action): GameState {
         .filter((p) => state.writtenRulings[p.id] !== true)
         .map((p) => p.id);
 
-      return {
+      const resolved: GameState = {
         ...state,
         ...clocksOff,
         phase: "clueResolved",
         answerRevealed: true,
-        lockedOutPlayerIds: [...new Set([...state.lockedOutPlayerIds, ...missed])],
+        lockedOutPlayerIds: [
+          ...new Set([...state.lockedOutPlayerIds, ...missed]),
+        ],
         ...(keeper ? { controlPlayerId: keeper.id } : {}),
       };
+
+      /*
+       * Straight back to the board, in one step.
+       *
+       * The reveal beat has just shown the correct response to the whole room,
+       * so stopping at `clueResolved` would put the same answer on a second
+       * screen and ask the host to click past it. Delegating rather than
+       * duplicating means the clue is marked played and the "you lose the board
+       * on your own pick" draw still happens, by the one rule that owns them.
+       */
+      return reduce(resolved, {
+        type: "backToBoard",
+        ...(action.nextPickerId !== undefined
+          ? { nextPickerId: action.nextPickerId }
+          : {}),
+      });
     }
 
     case "resetGame":

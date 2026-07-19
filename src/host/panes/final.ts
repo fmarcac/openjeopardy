@@ -4,6 +4,7 @@ import { h } from "../../client/dom.js";
 import { money } from "../../client/format.js";
 import type { ClientView } from "../../shared/views.js";
 import {
+  carryOn,
   actions,
   answerBox,
   button,
@@ -30,7 +31,7 @@ export function renderRoundEnd({ view, act }: Cockpit): HTMLElement {
       more &&
         button({
           text: "Start the next round",
-          primary: true,
+          primary: carryOn(view),
           onClick: () => act({ type: "nextRound" }),
         }),
       button({
@@ -116,7 +117,7 @@ export function renderWritten(cockpit: Cockpit): HTMLElement {
       actions(
         button({
           text: "Close buy-in",
-          primary: true,
+          primary: carryOn(view),
           onClick: () => act({ type: "closeBuyIn" }),
         }),
       ),
@@ -146,7 +147,7 @@ export function renderWritten(cockpit: Cockpit): HTMLElement {
       actions(
         button({
           text: "Reveal the clue",
-          primary: true,
+          primary: carryOn(view),
           disabled: field.some((player) => !player.hasWagered),
           onClick: () => act({ type: "revealWrittenClue" }),
         }),
@@ -171,7 +172,7 @@ export function renderWritten(cockpit: Cockpit): HTMLElement {
       actions(
         button({
           text: "Start revealing",
-          primary: true,
+          primary: carryOn(view),
           onClick: () => act({ type: "beginWrittenReveal" }),
         }),
       ),
@@ -215,8 +216,10 @@ export function renderWritten(cockpit: Cockpit): HTMLElement {
     ),
     actions(
       button({
+        // One click for a Daily Double: it goes straight back to the board
+        // rather than stopping to show the same answer a second time.
         text: isDaily ? "Back to the board" : "Show the podium",
-        primary: true,
+        primary: carryOn(view),
         onClick: () => act({ type: "finishWrittenReveal" }),
       }),
     ),

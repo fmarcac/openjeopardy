@@ -11,7 +11,8 @@
 import { h } from "../../client/dom.js";
 import { money } from "../../client/format.js";
 import type { ClientView } from "../../shared/views.js";
-import { actions, button, eyebrow, hint, type Cockpit } from "../ui.js";
+import {
+  carryOn, actions, button, eyebrow, hint, type Cockpit } from "../ui.js";
 
 /** A peek at the clues in the category being read, so the host can pitch it. */
 function renderPeek(view: ClientView, index: number): HTMLElement | null {
@@ -62,7 +63,7 @@ export function renderShowcase(cockpit: Cockpit): HTMLElement {
     actions(
       button({
         text: last ? "That's the board - let's play" : "Next category",
-        primary: true,
+        primary: carryOn(view),
         onClick: () => act({ type: "advanceIntro" }),
       }),
       !last &&
@@ -79,7 +80,7 @@ export function renderShowcase(cockpit: Cockpit): HTMLElement {
 }
 
 /** The title card, before the showcase starts. */
-export function renderOpening({ act }: Cockpit): HTMLElement {
+export function renderOpening({ view, act }: Cockpit): HTMLElement {
   return h(
     "div",
     { class: "setup" },
@@ -91,7 +92,7 @@ export function renderOpening({ act }: Cockpit): HTMLElement {
     actions(
       button({
         text: "Show the categories",
-        primary: true,
+        primary: carryOn(view),
         onClick: () => act({ type: "advanceIntro" }),
       }),
       button({
