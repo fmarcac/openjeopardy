@@ -25,7 +25,9 @@
 
 .podium {
   position: relative;
-  padding: 0.7em 1em 0.9em;
+  display: flex;
+  flex-direction: column;
+  padding: 0.55em 1em 0.9em;
   text-align: center;
   background: linear-gradient(180deg, var(--board-chip), #070b45);
   clip-path: polygon(6% 0, 94% 0, 100% 100%, 0 100%);
@@ -102,22 +104,50 @@
   }
 }
 
-/* Where they stand, in the corner of the lectern. */
+/*
+ * Where they stand, across the top of the lectern.
+ *
+ * Centred, not cornered. The lectern is cut to a trapezoid whose top edge spans
+ * only 6%-94% of its width, so a badge pinned to the top right sat in the
+ * clipped-away corner and lost its last letter - "2nd" rendered as "2nc".
+ *
+ * Sized to be read from a sofa rather than found: this is the line that tells
+ * the room who is winning, and at the old 0.8rem it was the smallest thing on
+ * the board by some distance.
+ */
 .podium__rank {
-  position: absolute;
-  top: 0.2rem;
-  right: 0.45rem;
-  font-family: var(--font-mono);
-  font-size: clamp(0.55rem, 0.85vw, 0.8rem);
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  color: var(--parchment-dim);
-  transition: color var(--dur-flip);
+  align-self: center;
+  margin-bottom: 0.15em;
+  padding: 0.1em 0.6em;
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: clamp(0.8rem, 1.5vw, 1.5rem);
+  line-height: 1.15;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--parchment-dim);
+  border-radius: 999px;
+  transition:
+    background var(--dur-flip),
+    color var(--dur-flip);
 }
 
-.podium__rank--lead {
-  color: var(--gold);
-  text-shadow: 0 0 0.8rem rgb(230 184 79 / 0.7);
+/*
+ * Medal colours for the podium places, and only for those. Fourth downward
+ * stays neutral - a colour for every position is a rainbow, not a ranking.
+ */
+.podium__rank--1 {
+  background: var(--gold);
+  box-shadow: 0 0 1.4rem rgb(230 184 79 / 0.65);
+}
+
+.podium__rank--2 {
+  background: #c9ced8;
+}
+
+.podium__rank--3 {
+  background: #cd7f45;
 }
 
 /* The direction a score just moved. Fires once per change, then gets out. */

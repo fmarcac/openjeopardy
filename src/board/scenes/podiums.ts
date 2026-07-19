@@ -72,10 +72,22 @@ function renderPodium(player: PlayerView, ranked: boolean): HTMLElement {
       ],
       style: playerTint(player.colorIndex),
     },
-    // A place badge is meaningless before anybody has scored.
+    /*
+     * A place badge, centred rather than tucked into a corner.
+     *
+     * The lectern is cut to a trapezoid with `clip-path`, so its top edge spans
+     * only 6%-94% of the width - a badge pinned to the top right sat in the
+     * clipped-away corner and rendered as "2nc". Centred, it cannot be cut
+     * whatever the shape does at the edges.
+     *
+     * Meaningless before anybody has scored, so it waits.
+     */
     ranked
       ? h("div", {
-          class: ["podium__rank", player.rank === 1 && "podium__rank--lead"],
+          class: [
+            "podium__rank",
+            player.rank <= 3 && `podium__rank--${player.rank}`,
+          ],
           text: place(player.rank),
         })
       : null,

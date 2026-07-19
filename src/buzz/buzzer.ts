@@ -98,7 +98,7 @@ function renderRace(view: ClientView, mode: Mode): HTMLElement | null {
       h("div", {
         class: "race__others",
         text: others
-          .map((entry) => `${entry.name} ${Math.round(entry.offsetMs)}`)
+          .map((entry) => `${entry.name} ${Math.round(entry.offsetMs)}ms`)
           .join("  ·  "),
       }),
     );
