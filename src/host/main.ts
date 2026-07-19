@@ -198,7 +198,7 @@ function render(view: ClientView, context: RenderContext): Node {
         { class: "stale-banner" },
         h("strong", { text: "Server code changed. " }),
         h("span", {
-          text: "The browser has it and this room does not  -  restart the dev server.",
+          text: "The browser has it and this room does not - restart the dev server.",
         }),
       ),
     );

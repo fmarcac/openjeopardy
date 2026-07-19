@@ -435,7 +435,7 @@ describe("buzzing over the wire", () => {
     await settle();
 
     // The button i- inert before the buzzers are live: no penalty and, above
-    // all, no cue  -  an early press used to buzz aloud while the host was still
+    // all, no cue - an early press used to buzz aloud while the host was still
     // reading the clue.
     expect(phone.events).not.toContain("lockout");
     expect(board.events).not.toContain("lockout");

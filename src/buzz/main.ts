@@ -111,7 +111,10 @@ function press(view: ClientView, context: RenderContext, redraw: () => void) {
     const arms = armsAt(view, earlyPresses.penaltyMs);
     const armed = arms !== null && now >= arms;
 
-    if (!view.me?.canBuzz && !(armed && view.phase === "clue" && view.buzzArming)) {
+    if (
+      !view.me?.canBuzz &&
+      !(armed && view.phase === "clue" && view.buzzArming)
+    ) {
       // A press during a *race's* count-in is what the handicap prices. A
       // Daily Double's buy-in counts nobody down to a winner, so pressing
       // through its count-in costs nothing and is not worth a packet.

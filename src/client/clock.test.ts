@@ -15,7 +15,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Countdown, vibrate , handlerDelayMs } from "./clock.js";
+import { Countdown, vibrate, handlerDelayMs } from "./clock.js";
 
 /** A hand-cranked `requestAnimationFrame`: nothing runs until `step` is called. */
 function createFrameQueue() {
@@ -271,7 +271,9 @@ describe("handlerDelayMs", () => {
   });
 
   it("ignores an event from the future", () => {
-    expect(handlerDelayMs(at(Date.now() - performance.timeOrigin + 500))).toBe(0);
+    expect(handlerDelayMs(at(Date.now() - performance.timeOrigin + 500))).toBe(
+      0,
+    );
   });
 
   it("ignores an implausibly large delay", () => {

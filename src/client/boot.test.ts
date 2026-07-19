@@ -481,7 +481,7 @@ describe("the phone specifically", () => {
       new window.Event("pointerdown", { bubbles: true, cancelable: true }),
     );
 
-    // Nothing goes to the server  -  an early press must cost nothing...
+    // Nothing goes to the server - an early press must cost nothing...
     expect(
       socket.sent.map((raw) => JSON.parse(raw)).find((m) => m.type === "buzz"),
     ).toBeUndefined();

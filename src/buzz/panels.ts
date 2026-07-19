@@ -258,7 +258,7 @@ export function renderFinalResponse(
     reading
       ? h("div", {
           class: "panel__hint",
-          text: "Listen  -  the clock is not running yet",
+          text: "Listen - the clock is not running yet",
         })
       : h("button", { class: "big-btn", text: "Lock it in", onclick: submit }),
     reading

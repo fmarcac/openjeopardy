@@ -1553,13 +1553,16 @@ function applyAction(state: GameState, action: Action): GameState {
        * `writtenField` as "a round is in progress" - would have handed Final
        * Jeopardy! the stale buy-in list instead of whoever was in the black.
        */
-      return reduce({ ...resolved, ...writtenReset() }, {
-        type: "backToBoard",
-        at: clockOf(action),
-        ...(action.nextPickerId !== undefined
-          ? { nextPickerId: action.nextPickerId }
-          : {}),
-      });
+      return reduce(
+        { ...resolved, ...writtenReset() },
+        {
+          type: "backToBoard",
+          at: clockOf(action),
+          ...(action.nextPickerId !== undefined
+            ? { nextPickerId: action.nextPickerId }
+            : {}),
+        },
+      );
     }
 
     case "resetGame":

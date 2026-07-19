@@ -48,7 +48,7 @@ export const COPY: Record<Mode, { label: string; sub: string }> = {
   // The label is the handicap counting down,-written by the ticker. The reason
   // is spelled out rather than implied: a player who is still waiting while the
   // room's buzzers are already gold is owed a sentence explaining why.
-  held: { label: "", sub: "You pressed early  -  hold on" },
+  held: { label: "", sub: "You pressed early - hold on" },
 };
 
 /**

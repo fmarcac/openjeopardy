@@ -1053,7 +1053,10 @@ export class Room {
     if (before.answerDueAt !== after.answerDueAt) {
       this.clearTimer("answer");
     }
-    if (after.answerDueAt !== null && before.answerDueAt !== after.answerDueAt) {
+    if (
+      after.answerDueAt !== null &&
+      before.answerDueAt !== after.answerDueAt
+    ) {
       this.setTimer("answer", Math.max(0, after.answerDueAt - Date.now()), () =>
         this.broadcastEvent({ kind: "timeUp" }),
       );
@@ -1129,7 +1132,10 @@ export class Room {
        * noise; the one where somebody has just bet their score should not be
        * the exception.
        */
-      if (before.answeringPlayerId === player.id || isRevealPhase(after.phase)) {
+      if (
+        before.answeringPlayerId === player.id ||
+        isRevealPhase(after.phase)
+      ) {
         this.broadcastEvent({
           kind: delta > 0 ? "correct" : "wrong",
           playerId: player.id,
