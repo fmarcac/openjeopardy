@@ -1,0 +1,145 @@
+/**
+ * The design system.
+ *
+ * Direction: "faithful but elevated". The palette and the hard offset shadow
+ * are the broadcast's; the type system and the material treatment are not.
+ *
+ * Type has three jobs, and a different face for each:
+ *   Big Shoulders Display - the board. Ultra-compressed grotesque, the closest
+ *     free relative of the show's Swiss 911. Categories and values share it, as
+ *     the modern broadcast does, so the board reads as one built object.
+ *   Bitter - clue text only. A warm slab, for the one place on screen where
+ *     someone actually has to *read* under time pressure.
+ *   IBM Plex Mono - the host cockpit. The cockpit is broadcast equipment, not a
+ *     TV screen: timers, buzz deltas, and scores are telemetry, so they're set
+ *     like telemetry.
+ *   Caveat - Final Jeopardy! responses, which contestants write by hand.
+ */
+
+:root {
+  /* --- Color ------------------------------------------------------------- */
+  /* Blue-shifted near-black: the gap between tiles on the set is not neutral. */
+  --ink: #04061f;
+  --ink-lift: #0a0e30;
+
+  /* Broadcast blue is #060CE9, which vibrates on a modern wide-gamut panel.
+     Each tile carries a slight vertical gradient the way a backlit one does. */
+  --board-top: #0d18d4;
+  --board-bottom: #060cb8;
+  --board-flat: #0a12c6;
+
+  --gold: #e6b84f;
+  --gold-bright: #ffd977;
+  /* The shadow under gold text - a darker gold, never a neutral grey. */
+  --gold-shadow: #6b4a12;
+
+  /* Clue text on air is a warm off-white, not #fff. */
+  --parchment: #f2ecdd;
+  --parchment-dim: #a9a496;
+
+  --signal: #ff3d3d;
+  --signal-dim: #7a1a1a;
+  --go: #3ddc84;
+
+  /* --- Podium palette ---------------------------------------------------- */
+  /* Assigned by join order. Distinct at a glance from across a room. */
+  --player-0: #ffd977;
+  --player-1: #6fd3ff;
+  --player-2: #ff9ecb;
+  --player-3: #9dff8f;
+  --player-4: #ffab6f;
+  --player-5: #c9a6ff;
+
+  /* --- Type -------------------------------------------------------------- */
+  --font-board:
+    "Big Shoulders Display", "Haettenschweiler", "Arial Narrow", sans-serif;
+  --font-clue: "Bitter", Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", monospace;
+  --font-hand: "Caveat", "Segoe Script", cursive;
+
+  /* Board type is set in viewport units - it's read from a sofa, not a desk. */
+  --size-category: clamp(0.9rem, 1.35vw, 1.6rem);
+  --size-value: clamp(1.8rem, 4.2vw, 5rem);
+  --size-clue: clamp(1.5rem, 3.4vw, 4rem);
+  --size-title: clamp(2.5rem, 7vw, 9rem);
+
+  /* --- Space ------------------------------------------------------------- */
+  --gap: clamp(4px, 0.5vw, 9px);
+  --pad: clamp(0.75rem, 1.5vw, 1.75rem);
+
+  /* --- Motion ------------------------------------------------------------ */
+  /* Overshoots slightly: set pieces have mass and settle. */
+  --ease-settle: cubic-bezier(0.2, 0.9, 0.25, 1.06);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-flip: 460ms;
+  --dur-quick: 180ms;
+
+  /* --- Signature shadow --------------------------------------------------- */
+  /* The hard offset drop shadow is most of why a blue rectangle with a number
+     on it reads instantly as this show. Nothing about it is soft. */
+  --shadow-hard:
+    0.055em 0.055em 0 var(--gold-shadow), 0.11em 0.11em 0 rgb(0 0 0 / 0.55);
+  --shadow-hard-white: 0.04em 0.05em 0 rgb(0 0 0 / 0.75);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--ink);
+  color: var(--parchment);
+  font-family: var(--font-clue);
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+}
+
+/* Utility ------------------------------------------------------------------ */
+
+.stack {
+  display: flex;
+  flex-direction: column;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Keyboard focus stays visible everywhere. Gold on blue is the house style. */
+:focus-visible {
+  outline: 3px solid var(--gold-bright);
+  outline-offset: 3px;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+/* Motion is atmosphere, never information. With it off, every transition
+   collapses to an instant state change and the game plays identically. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

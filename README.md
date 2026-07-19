@@ -1,0 +1,182 @@
+# Jeopardy!
+
+A party-game replica of the show: the board goes on the television, the host
+runs it from a laptop, and everyone else buzzes in from their phone.
+
+```
+npm install
+npm run dev
+```
+
+That prints three addresses. Put the first on the big screen, open the second on
+whatever the host is holding, and let everyone else scan the QR code on the
+board.
+
+| Where | What it is |
+| --- | --- |
+| `/` | The board. Full screen, no scrolling, meant to be read from a sofa. |
+| `/host` | The cockpit: answers, judging, scores, and the Daily Doubles marked. |
+| `/buzz` | A player's buzzer. Join by QR or by typing the address. |
+
+Everything runs on one port, so a phone only ever needs one URL. Players have to
+be on the same network as the host machine.
+
+## Playing
+
+The host picks a clue, reads it aloud, and opens the buzzers - <kbd>space</kbd>
+does that, then <kbd>y</kbd> and <kbd>n</kbd> rule on the answer. Players seated
+at the board machine can be given a keyboard key instead of a phone, and both
+kinds play in the same game.
+
+Calling for buzzers starts a two-second count-in before they go live, shown on
+the board and on every phone, so nobody has to guess the moment from the host's
+body language. <kbd>space</kbd> again skips it. Players then have **10 seconds to
+ring in** and **25 seconds to answer**, both counted down on the clue screen as a
+number and a draining bar.
+
+Whoever picks next is named on the board between clues. The player who opens the
+game is drawn at random.
+
+The show's rules are enforced: scores go negative, a Daily Double may be wagered
+up to the greater of your score and the top value on the board, only players in
+the black play Final Jeopardy!, and a wager there cannot exceed your score. The
+host can override any score at any time, because rulings get reversed.
+
+Two details are deliberately not the show's:
+
+- **A clue's 5-second answer clock is advisory.** It runs and it turns red, but
+  it never docks anyone automatically - the ruling stays the host's. Auto-
+  penalising a player because the host was mid-sentence is worse than a slightly
+  generous clock.
+- **The buzz winner is decided ~150ms after the first buzz lands**, not on first
+  packet. Every device syncs its clock against the server and reports *when the
+  button was pressed*, so the player with the strongest wifi doesn't win the
+  ties. The host screen shows the margin (`+0.31s`).
+
+## The question bank
+
+Rather than writing a game every time, the host screen has **Generate a quiz**,
+which deals a fresh board out of `questions/bank.json`.
+
+The rule the bank enforces is: **a question never comes up twice.** A *category*
+may well come back - a good category deserves a second outing - but when it does,
+it brings five questions your group has not seen. `questions/ledger.json` records
+what has been played, and it is only written once a game actually starts, so the
+host can hit Generate repeatedly to shop for a board without burning the bank.
+
+```
+npx tsx scripts/build-bank.ts              # merge questions/raw/*.json into the bank
+npx tsx scripts/generate-game.ts           # preview a board in the terminal
+npx tsx scripts/generate-game.ts --out kviz.json --record
+```
+
+The host screen shows how many more games the bank can still deal.
+
+### Fact-checking
+
+Questions written from memory contain errors, so the bank tracks which of its
+clues have actually been checked. Only `verified` clues get dealt - unless
+nothing has been verified yet, in which case the game falls back to the raw bank
+rather than refusing to start. It never claims a question was checked when it
+wasn't.
+
+```
+npx tsx scripts/split-for-verify.ts        # break the bank into batches
+#   ... run the checkers over questions/verify/batch-*.json ...
+npx tsx scripts/apply-verdicts.ts          # fold the verdicts back in
+```
+
+`apply-verdicts` prints the measured error rate and writes every rejected claim
+to `questions/rejected.json`. Anything unchecked, doubted or refuted stays
+undealable: silence counts as failure.
+
+## Writing your own game
+
+Drop a JSON file onto the host screen. If it's malformed you get told which clue
+is wrong and why, not just "invalid".
+
+```json
+{
+  "title": "Pub Quiz Night",
+  "author": "optional",
+  "rounds": [
+    {
+      "name": "optional - defaults to Jeopardy! then Double Jeopardy!",
+      "categories": [
+        {
+          "name": "WORLD CAPITALS",
+          "clues": [
+            {
+              "clue": "A 324-metre iron tower has loomed over this capital since 1889",
+              "answer": "What is Paris?",
+              "dailyDouble": true,
+              "value": 400,
+              "image": "https://example.com/tower.jpg",
+              "audio": "data:audio/wav;base64,…"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "final": {
+    "category": "ISLANDS",
+    "clue": "The only one of the ten largest islands that is a single sovereign nation",
+    "answer": "What is Madagascar?"
+  }
+}
+```
+
+**Rules the validator enforces**
+
+- One or two rounds. Two to six categories per round, three to five clues each.
+- Every category in a round must be the same height - a ragged board has holes.
+- `final` is required.
+- Unknown fields are rejected rather than ignored, so `"question"` instead of
+  `"clue"` is an error you find at load time rather than mid-game.
+
+**Everything optional**
+
+- `value` - otherwise derived from the row: $200…$1000, doubled in round two.
+- `dailyDouble` - put as many as you like anywhere. The host screen marks them
+  with a ★ so they can set the room up; nobody else can see that screen.
+- `image` / `audio` - an http(s) URL or a `data:` URI. See
+  `games/media-sample.json`, which has both inlined so it works with no network.
+
+Two games ship with the project, both loadable from the host screen:
+`games/demo.json` (a full 61-clue general knowledge game) and
+`games/media-sample.json` (short, demonstrates picture and audio clues).
+
+## Development
+
+```
+npm test          # rules, schema, and a socket-level integration suite
+npm run build     # typecheck + bundle
+npm run serve     # serve the build with no dev tooling in the room
+```
+
+The interesting logic is deliberately separated from the plumbing:
+
+- `src/shared/rules.ts` - the entire game as a pure reducer. No network, no DOM,
+  no clock. Every rule worth arguing about on game night is in this one file and
+  is tested without a browser.
+- `src/shared/views.ts` - what each surface is allowed to see. Phones never
+  receive clue text or answers; the board gets the answer only once it's
+  revealed. There's a test that greps everything a player's device was ever sent
+  for the answer key.
+- `server/room.ts` - sockets, timers, and permissions. Decides *when* to
+  dispatch and *who* may, and does no rule reasoning of its own.
+
+## Sound
+
+Every sound is synthesized in the browser at runtime; no audio files ship or are
+fetched. That includes the 30-second Final Jeopardy! think cue, which is an
+original waltz written to fill the same silence - not a transcription of the
+show's, which is copyrighted.
+
+## A note on the name
+
+*Jeopardy!* is a trademark of Jeopardy Productions, Inc. This is an unaffiliated
+clone built for playing at home. The look is an homage and the fonts are
+lookalikes rather than the broadcast's licensed Swiss 911 and ITC Korinna. Worth
+keeping that in mind before putting it on a public URL under that name.

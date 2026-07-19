@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.local
+.DS_Store
+
+# The question bank, the usage ledger and the fact-check verdicts are all
+# committed on purpose: they are the content, and the record of what was
+# checked and why something was thrown out.
+#
+# Only the genuinely derived parts of the verification scratch are ignored  - 
+# the batch files are sliced from the bank in seconds, and the ReviewerB logs are
+# raw agent transcripts, not evidence.
+questions/verify/batch-*.json
+questions/verify/*.log

@@ -1,0 +1,813 @@
+/**
+ * The big screen.
+ *
+ * Everything here is sized in viewport units and read from across a room. No
+ * scrolling, ever - the board is a fixed object, like the set it's imitating.
+ */
+
+.board-body {
+  overflow: hidden;
+  background: radial-gradient(
+    ellipse at 50% 0%,
+    var(--ink-lift),
+    var(--ink) 70%
+  );
+}
+
+.board-root {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  overflow: hidden;
+}
+
+/* --- Whose turn it is ----------------------------------------------------- */
+
+.on-deck {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.6em;
+  min-height: 2.2rem;
+  padding: 0 var(--gap);
+}
+
+.on-deck__label {
+  font-family: var(--font-mono);
+  font-size: clamp(0.65rem, 1vw, 0.95rem);
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--parchment-dim);
+}
+
+.on-deck__name {
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: clamp(1.1rem, 2.2vw, 2.2rem);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--parchment-dim);
+}
+
+.on-deck__name--player {
+  color: var(--player-color, var(--gold));
+}
+
+/* --- The grid ------------------------------------------------------------- */
+
+.grid {
+  display: grid;
+  gap: var(--gap);
+  padding: var(--gap);
+  min-height: 0;
+}
+
+.column {
+  display: grid;
+  grid-template-rows: 1.15fr repeat(var(--rows), 1fr);
+  gap: var(--gap);
+  min-height: 0;
+}
+
+.tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg, var(--board-top), var(--board-bottom));
+  overflow: hidden;
+  min-height: 0;
+  /* Backlit panels have a lit edge and sit in a dark recess. */
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    inset 0 -2px 6px rgb(0 0 0 / 0.35);
+}
+
+.tile--category {
+  padding: 0.5em 0.4em;
+  background: linear-gradient(180deg, #101cd8, #0a12b4);
+}
+
+.tile__category-text {
+  font-family: var(--font-board);
+  font-weight: 700;
+  font-size: var(--size-category);
+  line-height: 0.95;
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-transform: uppercase;
+  color: var(--parchment);
+  text-shadow: var(--shadow-hard-white);
+  text-wrap: balance;
+}
+
+.tile__value {
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: var(--size-value);
+  line-height: 1;
+  letter-spacing: 0.01em;
+  color: var(--gold);
+  text-shadow: var(--shadow-hard);
+}
+
+/* A played tile is an empty lit panel, not a hole. */
+.tile--played {
+  background: linear-gradient(180deg, #060a5c, #04073f);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.04);
+}
+
+.tile--played .tile__value {
+  opacity: 0;
+}
+
+/* The host's board is clickable; the room's board is not. */
+.tile--pickable {
+  cursor: pointer;
+  transition:
+    transform var(--dur-quick) var(--ease-out),
+    filter var(--dur-quick);
+}
+
+.tile--pickable:hover {
+  transform: scale(1.02);
+  filter: brightness(1.15);
+}
+
+/* --- Category reveal ------------------------------------------------------ */
+
+/* The show reveals categories left to right. Each panel drops in and settles. */
+@keyframes drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-22%) rotateX(28deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.grid--revealing .column {
+  perspective: 900px;
+}
+
+.grid--revealing .tile--category {
+  animation: drop-in 520ms var(--ease-settle) backwards;
+  animation-delay: calc(var(--col) * 110ms);
+}
+
+.grid--revealing .tile:not(.tile--category) {
+  animation: drop-in 380ms var(--ease-settle) backwards;
+  animation-delay: calc(var(--col) * 110ms + var(--row) * 45ms + 180ms);
+}
+
+/* --- The clue ------------------------------------------------------------- */
+
+/* Full-bleed, and it grows out of the tile that was clicked. */
+.clue {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: var(--pad);
+  padding: clamp(1.5rem, 4vw, 4rem);
+  background: linear-gradient(180deg, var(--board-top), var(--board-bottom));
+  transform-origin: var(--origin-x, 50%) var(--origin-y, 50%);
+  animation: clue-open var(--dur-flip) var(--ease-settle);
+}
+
+/* Already on screen: re-rendering must not replay the zoom. */
+.clue--settled {
+  animation: none;
+}
+
+@keyframes clue-open {
+  from {
+    /* Starts at the size and place of its own tile, with a hint of the
+       mechanical trilon turn the pre-1991 set used to do. */
+    transform: scale(var(--from-scale, 0.16))
+      translate(var(--from-x, 0), var(--from-y, 0)) rotateX(12deg);
+    opacity: 0.4;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.clue__meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  font-family: var(--font-board);
+  font-weight: 700;
+  font-size: clamp(1rem, 1.8vw, 2rem);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold);
+  opacity: 0.9;
+}
+
+.clue__body {
+  display: grid;
+  place-items: center;
+  gap: clamp(1rem, 2.5vw, 2.5rem);
+  min-height: 0;
+}
+
+.clue__text {
+  font-family: var(--font-clue);
+  font-weight: 600;
+  font-size: var(--size-clue);
+  line-height: 1.24;
+  text-align: center;
+  text-transform: uppercase;
+  color: var(--parchment);
+  text-shadow: var(--shadow-hard-white);
+  text-wrap: balance;
+  max-width: 20ch;
+}
+
+.clue__media {
+  max-height: 40dvh;
+  max-width: min(70vw, 900px);
+  object-fit: contain;
+  border: 3px solid var(--gold);
+  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.5);
+}
+
+.clue__answer {
+  font-family: var(--font-clue);
+  font-weight: 700;
+  font-size: clamp(1.3rem, 2.8vw, 3rem);
+  text-align: center;
+  text-transform: uppercase;
+  color: var(--gold-bright);
+  text-shadow: var(--shadow-hard);
+  animation: rise 320ms var(--ease-out) backwards;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.5em);
+  }
+}
+
+.clue__footer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1.5rem;
+  min-height: 3rem;
+}
+
+/* Who is on the hook, in letters legible from the back of the room. */
+.clue__answering {
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: clamp(1.6rem, 3.6vw, 4rem);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--player-color, var(--gold-bright));
+  text-shadow: var(--shadow-hard);
+  animation: slam 260ms var(--ease-settle);
+}
+
+@keyframes slam {
+  0% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(0.94);
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+  }
+}
+
+/*
+ * The buzz window, as a bar that drains.
+ *
+ * Driven by `--fill` from the ticker rather than a CSS animation, so it tracks
+ * the server's actual deadline - a screen that joins late, or a tab that was
+ * backgrounded, picks the bar up where the room is instead of restarting it.
+ */
+.buzz-bar {
+  width: min(60vw, 700px);
+  height: 0.6rem;
+  background: rgb(0 0 0 / 0.4);
+  overflow: hidden;
+}
+
+.buzz-bar__fill {
+  height: 100%;
+  background: var(--gold);
+  transform-origin: left;
+  transform: scaleX(var(--fill, 0));
+}
+
+/*
+ * The clue-screen countdowns.
+ *
+ * A number as well as a bar: with a ten-second buzz window and twenty-five to
+ * answer, a bar alone stops reading as "hurry" - the digits are what make the
+ * pressure legible from across a room.
+ */
+.countdown {
+  display: grid;
+  justify-items: center;
+  gap: 0.3rem;
+}
+
+.countdown--wide {
+  min-width: min(50vw, 620px);
+}
+
+.countdown__label {
+  font-family: var(--font-mono);
+  font-size: clamp(0.6rem, 0.95vw, 0.85rem);
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--parchment-dim);
+}
+
+.countdown__value {
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: clamp(1.6rem, 3.4vw, 3.2rem);
+  line-height: 1;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+  text-shadow: var(--shadow-hard);
+}
+
+.countdown__value--urgent {
+  color: var(--signal);
+  text-shadow: 0.055em 0.055em 0 var(--signal-dim);
+  animation: urgent-pulse 500ms ease-in-out infinite alternate;
+}
+
+@keyframes urgent-pulse {
+  to {
+    opacity: 0.55;
+  }
+}
+
+.countdown__bar {
+  width: min(46vw, 560px);
+  height: 0.5rem;
+  background: rgb(0 0 0 / 0.4);
+  overflow: hidden;
+}
+
+.countdown__fill {
+  height: 100%;
+  background: var(--gold);
+  transform-origin: left;
+  transform: scaleX(var(--fill, 0));
+}
+
+/* The count-in to the buzzers going live, big enough to read from a sofa. */
+.clue__count {
+  font-family: var(--font-board);
+  font-weight: 900;
+  font-size: clamp(3rem, 8vw, 7rem);
+  line-height: 0.85;
+  color: var(--gold-bright);
+  text-shadow: var(--shadow-hard);
+  font-variant-numeric: tabular-nums;
+  animation: count-pop 1s steps(1, end) infinite;
+}
+
+@keyframes count-pop {
+  0% {
+    transform: scale(1.25);
+    opacity: 0.6;
+  }
+  14% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* --- Daily Double --------------------------------------------------------- */
+
+.daily-double {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  gap: 2rem;
+  text-align: center;
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgb(255 255 255 / 0.045) 0 2rem,
+      transparent 2rem 4rem
+    ),
+    linear-gradient(160deg, #1a1fe0, #05086b);
+  animation: dd-in 420ms var(--ease-settle);
+}
+
+@keyframes dd-in {
+  from {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+
+.daily-double__title {
+  font-family: var(--font-board);
+  font-weight: 900;
+  font-size: var(--size-title);
+  line-height: 0.85;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--gold);
+  text-shadow: var(--shadow-hard);
+}
+
+.daily-double__sub {
+  font-family: var(--font-mono);
+  font-size: clamp(0.9rem, 1.6vw, 1.4rem);
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--parchment-dim);
+}
+
+/* --- Podiums -------------------------------------------------------------- */
+
+/* Not cards - the trapezoid of a contestant lectern, lit from within. */
+.podiums {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: clamp(0.5rem, 1.2vw, 1.5rem);
+  padding: 0 var(--gap) var(--gap);
+  min-height: 0;
+}
+
+.podium {
+  flex: 1 1 0;
+  max-width: 22rem;
+  padding: 0.7em 1em 0.9em;
+  text-align: center;
+  background: linear-gradient(180deg, #131a8f, #070b45);
+  clip-path: polygon(6% 0, 94% 0, 100% 100%, 0 100%);
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.12);
+  transition:
+    transform var(--dur-quick) var(--ease-out),
+    box-shadow var(--dur-quick);
+}
+
+.podium__name {
+  font-family: var(--font-board);
+  font-weight: 700;
+  font-size: clamp(0.85rem, 1.5vw, 1.5rem);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--parchment);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.podium__score {
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: clamp(1.4rem, 3vw, 3.2rem);
+  line-height: 1;
+  color: var(--gold);
+  text-shadow: var(--shadow-hard);
+  font-variant-numeric: tabular-nums;
+}
+
+.podium__score--negative {
+  color: var(--signal);
+  text-shadow: 0.055em 0.055em 0 var(--signal-dim);
+}
+
+/* Whoever rang in: the whole lectern lights, standing in for the signal bar. */
+.podium--answering {
+  transform: translateY(-0.5rem);
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.3),
+    0 0 0 3px var(--player-color, var(--gold)),
+    0 0 3rem var(--player-color, var(--gold));
+}
+
+.podium--control .podium__name::before {
+  content: "▸ ";
+  color: var(--gold);
+}
+
+.podium--locked {
+  opacity: 0.42;
+}
+
+.podium--disconnected .podium__name {
+  color: var(--parchment-dim);
+  text-decoration: line-through;
+}
+
+/* --- Lobby ---------------------------------------------------------------- */
+
+.lobby {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: clamp(1rem, 3vh, 2.5rem);
+  text-align: center;
+  padding: var(--pad);
+}
+
+.wordmark {
+  font-family: var(--font-board);
+  font-weight: 900;
+  font-size: var(--size-title);
+  line-height: 0.82;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: var(--gold);
+  text-shadow: var(--shadow-hard);
+  /* The show's logo shears its wordmark to the right. */
+  transform: skewX(-8deg);
+}
+
+.lobby__join {
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 3vw, 3rem);
+  padding: clamp(1rem, 2vw, 2rem);
+  background: linear-gradient(180deg, var(--board-top), var(--board-bottom));
+}
+
+.lobby__qr {
+  width: clamp(8rem, 16vw, 14rem);
+  height: auto;
+  image-rendering: pixelated;
+  background: var(--parchment);
+  padding: 0.5rem;
+}
+
+.lobby__join-text {
+  text-align: left;
+}
+
+.lobby__label {
+  font-family: var(--font-mono);
+  font-size: clamp(0.7rem, 1vw, 0.9rem);
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--parchment-dim);
+}
+
+.lobby__url {
+  font-family: var(--font-mono);
+  font-size: clamp(1rem, 2vw, 1.8rem);
+  color: var(--parchment);
+  margin: 0.3em 0 0.6em;
+}
+
+.lobby__code {
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: clamp(2.5rem, 6vw, 6rem);
+  line-height: 1;
+  letter-spacing: 0.12em;
+  color: var(--gold);
+  text-shadow: var(--shadow-hard);
+}
+
+.lobby__roster {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
+.lobby__player {
+  padding: 0.35em 0.9em;
+  font-family: var(--font-board);
+  font-weight: 700;
+  font-size: clamp(1rem, 1.8vw, 1.7rem);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--player-color, var(--gold));
+  animation: slam 300ms var(--ease-settle);
+}
+
+.lobby__hint {
+  font-family: var(--font-mono);
+  font-size: clamp(0.75rem, 1.1vw, 1rem);
+  letter-spacing: 0.1em;
+  color: var(--parchment-dim);
+}
+
+/* --- Round card ----------------------------------------------------------- */
+
+.round-card {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  text-align: center;
+  background: linear-gradient(180deg, var(--board-top), var(--board-bottom));
+  animation: dd-in 380ms var(--ease-settle);
+}
+
+.round-card__title {
+  font-family: var(--font-board);
+  font-weight: 900;
+  font-size: var(--size-title);
+  line-height: 0.85;
+  text-transform: uppercase;
+  color: var(--gold);
+  text-shadow: var(--shadow-hard);
+  transform: skewX(-8deg);
+}
+
+/* --- Final Jeopardy! ------------------------------------------------------ */
+
+.final {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: var(--pad);
+  padding: clamp(1.5rem, 4vw, 4rem);
+  background: linear-gradient(180deg, #0a12c6, #04073f);
+}
+
+.final__eyebrow {
+  font-family: var(--font-mono);
+  font-size: clamp(0.8rem, 1.3vw, 1.1rem);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--gold);
+}
+
+.final__category {
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: clamp(2rem, 5.5vw, 6rem);
+  line-height: 0.95;
+  text-align: center;
+  text-transform: uppercase;
+  color: var(--parchment);
+  text-shadow: var(--shadow-hard-white);
+}
+
+.final__wagers {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.final__wager-chip {
+  padding: 0.4em 1em;
+  font-family: var(--font-mono);
+  font-size: clamp(0.8rem, 1.3vw, 1.1rem);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--parchment-dim);
+  border: 2px solid rgb(255 255 255 / 0.18);
+}
+
+.final__wager-chip--locked {
+  color: var(--ink);
+  background: var(--go);
+  border-color: var(--go);
+}
+
+/*
+ * The signature moment.
+ *
+ * Contestants write their Final Jeopardy! response by hand on a light pen
+ * tablet, and the reveal is that handwriting appearing on screen. So this is
+ * the one place in the whole game that isn't set in the board's typography -
+ * it's a marker on glass, and it writes itself on before the ruling lands.
+ */
+.reveal-card {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: center;
+  padding: clamp(1rem, 3vw, 2.5rem);
+  background: linear-gradient(180deg, #0e1690, #060a52);
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.14),
+    0 2rem 5rem rgb(0 0 0 / 0.5);
+}
+
+.reveal-card__name {
+  font-family: var(--font-board);
+  font-weight: 700;
+  font-size: clamp(1.2rem, 2.4vw, 2.4rem);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--player-color, var(--parchment));
+}
+
+.reveal-card__response {
+  font-family: var(--font-hand);
+  font-weight: 600;
+  font-size: clamp(2.2rem, 6vw, 6rem);
+  line-height: 1.1;
+  color: var(--parchment);
+  text-align: center;
+  /* Written on, left to right, like a pen moving. */
+  overflow: hidden;
+  white-space: nowrap;
+  animation: write-on 900ms steps(28, end) both;
+}
+
+@keyframes write-on {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+.reveal-card__wager {
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: clamp(1.6rem, 3.6vw, 3.6rem);
+  color: var(--gold);
+  text-shadow: var(--shadow-hard);
+  animation: rise 300ms var(--ease-out) 900ms backwards;
+}
+
+.reveal-card__wager--lost {
+  color: var(--signal);
+  text-shadow: 0.055em 0.055em 0 var(--signal-dim);
+}
+
+/* --- Podium finish -------------------------------------------------------- */
+
+.winner {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  text-align: center;
+}
+
+.winner__label {
+  font-family: var(--font-mono);
+  letter-spacing: 0.35em;
+  text-transform: uppercase;
+  font-size: clamp(0.8rem, 1.3vw, 1.1rem);
+  color: var(--parchment-dim);
+}
+
+.winner__name {
+  font-family: var(--font-board);
+  font-weight: 900;
+  font-size: var(--size-title);
+  line-height: 0.85;
+  text-transform: uppercase;
+  color: var(--gold);
+  text-shadow: var(--shadow-hard);
+  transform: skewX(-8deg);
+}
+
+.winner__score {
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: clamp(2rem, 5vw, 5rem);
+  color: var(--parchment);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Connection warning --------------------------------------------------- */
+
+.offline {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  padding: 0.5em;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--signal);
+}

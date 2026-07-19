@@ -1,0 +1,543 @@
+/**
+ * @vitest-environment happy-dom
+ *
+ * Boot smoke tests: does each surface's entry module actually *run* in a
+ * browser?
+ *
+ * This suite exists because of a real bug. `connect()` reports its status
+ * synchronously, which triggers a render, which touched a `let` declared
+ * further down the module - a temporal dead zone crash that fired on page load
+ * and left every phone stuck on "Connecting…" forever. Node-side tests could
+ * never have caught it: they exercise the server, and never execute the client.
+ *
+ * So these tests import each entry point for real, with a fake socket, and
+ * assert that it boots, renders, and survives the state pushes it will actually
+ * receive in a game.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ServerMessage } from "../shared/protocol.js";
+import { initialState, type GameState } from "../shared/rules.js";
+import { project, type ClientView } from "../shared/views.js";
+import { parseGame } from "../shared/schema.js";
+import demoGame from "../../games/demo.json" with { type: "json" };
+
+/** Every socket the module under test opened, so tests can drive them. */
+let sockets: FakeSocket[] = [];
+
+class FakeSocket {
+  static readonly OPEN = 1;
+  readyState = 1;
+  sent: string[] = [];
+  private listeners = new Map<string, Set<(event: unknown) => void>>();
+
+  constructor(public url: string) {
+    sockets.push(this);
+  }
+
+  addEventListener(type: string, listener: (event: unknown) => void): void {
+    if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+    this.listeners.get(type)!.add(listener);
+  }
+
+  removeEventListener(type: string, listener: (event: unknown) => void): void {
+    this.listeners.get(type)?.delete(listener);
+  }
+
+  send(data: string): void {
+    this.sent.push(data);
+  }
+
+  close(): void {
+    this.readyState = 3;
+  }
+
+  emit(type: string, event: unknown = {}): void {
+    for (const listener of this.listeners.get(type) ?? []) listener(event);
+  }
+
+  /** Push a server message at the client, the way the real server would. */
+  deliver(message: ServerMessage): void {
+    this.emit("message", { data: JSON.stringify(message) });
+  }
+}
+
+function installBrowserStubs(): void {
+  sockets = [];
+  document.body.innerHTML = '<main id="app"></main>';
+
+  vi.stubGlobal("WebSocket", FakeSocket);
+  // Reconnect backoff and the ticker must not run wild inside a test process.
+  vi.stubGlobal("requestAnimationFrame", () => 0);
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+
+  const storage = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => void storage.set(key, value),
+    removeItem: (key: string) => void storage.delete(key),
+  });
+
+  // Audio and haptics are unavailable in the test environment; the modules are
+  // expected to degrade rather than throw.
+  vi.stubGlobal("AudioContext", undefined);
+  if (!window.matchMedia) {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+  }
+}
+
+const game = (() => {
+  const result = parseGame(demoGame);
+  if (!result.ok) throw new Error(result.errors.join("; "));
+  return result.game;
+})();
+
+type Mutate = (state: GameState) => GameState;
+
+/** A view of the room for one surface, at whatever point in a game we choose. */
+function viewFor(
+  surface: "board" | "host" | "buzz",
+  playerId: string | null,
+  mutate: Mutate = (state) => state,
+): ClientView {
+  const seated: GameState = {
+    ...initialState("TEST"),
+    game,
+    players: [
+      {
+        id: "p1",
+        name: "Marc",
+        score: 1200,
+        connected: true,
+        kind: "phone",
+        colorIndex: 0,
+      },
+      {
+        id: "p2",
+        name: "Priya",
+        score: 900,
+        connected: true,
+        kind: "phone",
+        colorIndex: 1,
+      },
+    ],
+  };
+  return project(mutate(seated), surface, playerId, "http://test.local/buzz");
+}
+
+beforeEach(() => {
+  installBrowserStubs();
+  vi.resetModules();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe.each([
+  {
+    name: "board",
+    entry: () => import("../board/main.js"),
+    surface: "board" as const,
+    playerId: null,
+  },
+  {
+    name: "host",
+    entry: () => import("../host/main.js"),
+    surface: "host" as const,
+    playerId: null,
+  },
+  {
+    name: "buzz",
+    entry: () => import("../buzz/main.js"),
+    surface: "buzz" as const,
+    playerId: "p1",
+  },
+])("$name entry point", ({ entry, surface, playerId }) => {
+  it("boots without throwing and opens a socket", async () => {
+    await entry();
+    expect(sockets).toHaveLength(1);
+    expect(sockets[0]!.url).toContain("/ws");
+  });
+
+  it("survives the connection opening - the temporal dead zone regression", async () => {
+    await entry();
+    // `open` makes the client report status synchronously, which renders. This
+    // is the exact sequence that used to crash before the first paint.
+    expect(() => sockets[0]!.emit("open")).not.toThrow();
+    expect(sockets[0]!.sent.length).toBeGreaterThan(0);
+  });
+
+  it("renders a lobby, a live clue, and a resolved clue without throwing", async () => {
+    await entry();
+    const socket = sockets[0]!;
+    socket.emit("open");
+    socket.deliver({
+      type: "welcome",
+      surface,
+      playerId,
+      joinUrl: "http://test.local/buzz",
+      roomCode: "TEST",
+    });
+
+    const app = document.getElementById("app")!;
+
+    // Every screen the surface can be asked to draw during a real game.
+    const screens: [string, Mutate][] = [
+      ["lobby", (s) => s],
+      ["board", (s) => ({ ...s, phase: "board" })],
+      [
+        "arming",
+        (s) => ({
+          ...s,
+          phase: "clue",
+          activeClueId: "r0c0q0",
+          buzzArming: true,
+          buzzOpensAt: Date.now() + 2000,
+        }),
+      ],
+      [
+        "open",
+        (s) => ({
+          ...s,
+          phase: "clue",
+          activeClueId: "r0c0q0",
+          buzzersOpen: true,
+          buzzClosesAt: Date.now() + 5000,
+        }),
+      ],
+      [
+        "answering",
+        (s) => ({
+          ...s,
+          phase: "clue",
+          activeClueId: "r0c0q0",
+          answeringPlayerId: "p1",
+          answerDueAt: Date.now() + 5000,
+          buzzQueue: [{ playerId: "p1", offsetMs: 10 }],
+        }),
+      ],
+      [
+        "resolved",
+        (s) => ({
+          ...s,
+          phase: "clueResolved",
+          activeClueId: "r0c0q0",
+          answerRevealed: true,
+        }),
+      ],
+      [
+        "dailyDouble",
+        (s) => ({
+          ...s,
+          phase: "dailyDoubleWager",
+          activeClueId: "r0c2q4",
+          answeringPlayerId: "p1",
+        }),
+      ],
+      ["roundEnd", (s) => ({ ...s, phase: "roundEnd" })],
+      [
+        "finalWager",
+        (s) => ({ ...s, phase: "finalWager", finalOrder: ["p1"] }),
+      ],
+      [
+        "finalClue",
+        (s) => ({
+          ...s,
+          phase: "finalClue",
+          finalOrder: ["p1"],
+          wagers: { p1: 500 },
+        }),
+      ],
+      [
+        "finalReveal",
+        (s) => ({
+          ...s,
+          phase: "finalReveal",
+          finalOrder: ["p1"],
+          wagers: { p1: 500 },
+          finalResponses: { p1: "What is Madagascar?" },
+        }),
+      ],
+      ["podium", (s) => ({ ...s, phase: "podium" })],
+    ];
+
+    for (const [label, mutate] of screens) {
+      expect(
+        () =>
+          socket.deliver({
+            type: "state",
+            view: viewFor(surface, playerId, mutate),
+          }),
+        label,
+      ).not.toThrow();
+      expect(
+        app.childNodes.length,
+        `${label} rendered nothing`,
+      ).toBeGreaterThan(0);
+    }
+  });
+
+  it("handles every game event without throwing", async () => {
+    await entry();
+    const socket = sockets[0]!;
+    socket.emit("open");
+    socket.deliver({
+      type: "welcome",
+      surface,
+      playerId,
+      joinUrl: "http://test.local/buzz",
+      roomCode: "TEST",
+    });
+    socket.deliver({ type: "state", view: viewFor(surface, playerId) });
+
+    const events = [
+      { kind: "buzzArming" },
+      { kind: "buzzersOpen" },
+      { kind: "buzz", playerId: "p1" },
+      { kind: "correct", playerId: "p1", delta: 200 },
+      { kind: "wrong", playerId: "p2", delta: -200 },
+      { kind: "dailyDouble" },
+      { kind: "clueOpened" },
+      { kind: "timeUp" },
+      { kind: "lockout", playerId: "p1" },
+      { kind: "roundEnd" },
+      { kind: "finalThink" },
+      { kind: "gameOver" },
+    ] as const;
+
+    for (const event of events) {
+      expect(
+        () => socket.deliver({ type: "event", event }),
+        event.kind,
+      ).not.toThrow();
+    }
+  });
+});
+
+describe("the phone specifically", () => {
+  it("shows a join form before a name is set, and the buzzer after", async () => {
+    await import("../buzz/main.js");
+    const socket = sockets[0]!;
+    socket.emit("open");
+
+    // No player yet - the phone must offer a way in rather than hanging on
+    // "Connecting…", which is what the dead-zone crash did.
+    socket.deliver({
+      type: "welcome",
+      surface: "buzz",
+      playerId: null,
+      joinUrl: "http://test.local/buzz",
+      roomCode: "TEST",
+    });
+    socket.deliver({ type: "state", view: viewFor("buzz", null) });
+    expect(document.querySelector(".join")).not.toBeNull();
+
+    socket.deliver({
+      type: "welcome",
+      surface: "buzz",
+      playerId: "p1",
+      joinUrl: "http://test.local/buzz",
+      roomCode: "TEST",
+    });
+    socket.deliver({ type: "state", view: viewFor("buzz", "p1") });
+    expect(document.querySelector(".buzzer")).not.toBeNull();
+  });
+
+  it("moves the buzzer through its states as the clue progresses", async () => {
+    await import("../buzz/main.js");
+    const socket = sockets[0]!;
+    socket.emit("open");
+    socket.deliver({
+      type: "welcome",
+      surface: "buzz",
+      playerId: "p1",
+      joinUrl: "http://test.local/buzz",
+      roomCode: "TEST",
+    });
+
+    const modeNow = () =>
+      [...(document.querySelector(".buzzer")?.classList ?? [])].find((c) =>
+        c.startsWith("buzzer--"),
+      );
+
+    socket.deliver({
+      type: "state",
+      view: viewFor("buzz", "p1", (s) => ({ ...s, phase: "board" })),
+    });
+    expect(modeNow()).toBe("buzzer--standby");
+
+    socket.deliver({
+      type: "state",
+      view: viewFor("buzz", "p1", (s) => ({
+        ...s,
+        phase: "clue",
+        activeClueId: "r0c0q0",
+      })),
+    });
+    expect(modeNow()).toBe("buzzer--ready");
+
+    socket.deliver({
+      type: "state",
+      view: viewFor("buzz", "p1", (s) => ({
+        ...s,
+        phase: "clue",
+        activeClueId: "r0c0q0",
+        buzzArming: true,
+        buzzOpensAt: Date.now() + 2000,
+      })),
+    });
+    expect(modeNow()).toBe("buzzer--arming");
+
+    socket.deliver({
+      type: "state",
+      view: viewFor("buzz", "p1", (s) => ({
+        ...s,
+        phase: "clue",
+        activeClueId: "r0c0q0",
+        buzzersOpen: true,
+        buzzClosesAt: Date.now() + 5000,
+      })),
+    });
+    expect(modeNow()).toBe("buzzer--open");
+
+    socket.deliver({
+      type: "state",
+      view: viewFor("buzz", "p1", (s) => ({
+        ...s,
+        phase: "clue",
+        activeClueId: "r0c0q0",
+        answeringPlayerId: "p1",
+      })),
+    });
+    expect(modeNow()).toBe("buzzer--won");
+
+    // Somebody else got in: the phone names them rather than going quiet.
+    socket.deliver({
+      type: "state",
+      view: viewFor("buzz", "p1", (s) => ({
+        ...s,
+        phase: "clue",
+        activeClueId: "r0c0q0",
+        answeringPlayerId: "p2",
+      })),
+    });
+    expect(modeNow()).toBe("buzzer--beaten");
+    expect(document.querySelector(".buzzer__label")?.textContent).toBe("Priya");
+
+    socket.deliver({
+      type: "state",
+      view: viewFor("buzz", "p1", (s) => ({
+        ...s,
+        phase: "clue",
+        activeClueId: "r0c0q0",
+        lockedOutPlayerIds: ["p1"],
+      })),
+    });
+    expect(modeNow()).toBe("buzzer--locked");
+  });
+
+  it("acknowledges an early press without sending anything", async () => {
+    await import("../buzz/main.js");
+    const socket = sockets[0]!;
+    socket.emit("open");
+    socket.deliver({
+      type: "welcome",
+      surface: "buzz",
+      playerId: "p1",
+      joinUrl: "http://test.local/buzz",
+      roomCode: "TEST",
+    });
+    // Mid count-in: the buzzers are not live yet.
+    socket.deliver({
+      type: "state",
+      view: viewFor("buzz", "p1", (s) => ({
+        ...s,
+        phase: "clue",
+        activeClueId: "r0c0q0",
+        buzzArming: true,
+        buzzOpensAt: Date.now() + 2000,
+      })),
+    });
+
+    socket.sent = [];
+    const button = document.querySelector(".buzzer") as HTMLElement;
+    button.dispatchEvent(
+      new window.Event("pointerdown", { bubbles: true, cancelable: true }),
+    );
+
+    // Nothing goes to the server  -  an early press must cost nothing...
+    expect(socket.sent.map((raw) => JSON.parse(raw)).find((m) => m.type === "buzz")).toBeUndefined();
+    // ...but the button must visibly react, or it reads as broken. Making the
+    // early press wholly inert was a real regression.
+    expect(button.classList.contains("buzzer--too-early")).toBe(true);
+  });
+
+  it("sends a buzz stamped against the server clock when tapped", async () => {
+    await import("../buzz/main.js");
+    const socket = sockets[0]!;
+    socket.emit("open");
+    socket.deliver({
+      type: "welcome",
+      surface: "buzz",
+      playerId: "p1",
+      joinUrl: "http://test.local/buzz",
+      roomCode: "TEST",
+    });
+    socket.deliver({
+      type: "state",
+      view: viewFor("buzz", "p1", (s) => ({
+        ...s,
+        phase: "clue",
+        activeClueId: "r0c0q0",
+        buzzersOpen: true,
+        buzzClosesAt: Date.now() + 5000,
+      })),
+    });
+
+    socket.sent = [];
+    const button = document.querySelector(".buzzer") as HTMLElement;
+    button.dispatchEvent(
+      new window.Event("pointerdown", { bubbles: true, cancelable: true }),
+    );
+
+    const buzz = socket.sent
+      .map((raw) => JSON.parse(raw))
+      .find((m) => m.type === "buzz");
+    expect(buzz, "no buzz was sent").toBeDefined();
+    expect(typeof buzz.pressedAt).toBe("number");
+  });
+});
+
+describe("the host board picker", () => {
+  it("lays every cell out in one grid so the rows line up", async () => {
+    await import("../host/main.js");
+    const socket = sockets[0]!;
+    socket.emit("open");
+    socket.deliver({
+      type: "welcome",
+      surface: "host",
+      playerId: null,
+      joinUrl: "http://test.local/buzz",
+      roomCode: "TEST",
+    });
+    socket.deliver({
+      type: "state",
+      view: viewFor("host", null, (s) => ({ ...s, phase: "board" })),
+    });
+
+    const picker = document.querySelector(".picker");
+    expect(picker, "the picker did not render").not.toBeNull();
+
+    // The ragged-table bug was per-column stacks sizing their own headers.
+    // A flat grid of 6 headers + 30 cells is what keeps the rows aligned.
+    expect(picker!.querySelectorAll(".picker__head")).toHaveLength(6);
+    expect(picker!.querySelectorAll(".picker__cell")).toHaveLength(30);
+    expect(picker!.querySelectorAll(":scope > *")).toHaveLength(36);
+  });
+});

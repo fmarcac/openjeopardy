@@ -1,0 +1,354 @@
+/**
+ * End-to-end over real sockets: a real HTTP server, a real room, and three real
+ * WebSocket clients standing in for the board, the host, and a phone.
+ *
+ * The unit tests in `src/shared/rules.test.ts` prove the rules are right. This
+ * proves the wiring around them is: that host-only intents are actually refused
+ * from a phone, and - the one that matters most - that clue answers never reach
+ * a player's device, where the whole game would be sitting in view-source.
+ */
+
+import { createServer, type Server } from "node:http";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { WebSocket } from "ws";
+
+import { attachGameServer } from "./attach.js";
+import {
+  BUZZ_WINDOW_MS,
+  type ClientMessage,
+  type ServerMessage,
+} from "../src/shared/protocol.js";
+import type { ClientView } from "../src/shared/views.js";
+import demoGame from "../games/demo.json" with { type: "json" };
+
+let server: Server;
+let port: number;
+/** Every client opened during a test, so teardown can't leave a socket behind. */
+let openClients: TestClient[] = [];
+
+beforeEach(async () => {
+  server = createServer();
+  attachGameServer(server, 0);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  port = typeof address === "object" && address ? address.port : 0;
+  openClients = [];
+});
+
+afterEach(async () => {
+  for (const client of openClients) client.close();
+  openClients = [];
+  // `close()` alone waits on live connections forever; drop them explicitly.
+  server.closeAllConnections();
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+});
+
+/** A test client that records every view and event the server pushes it. */
+class TestClient {
+  private socket!: WebSocket;
+  views: ClientView[] = [];
+  events: string[] = [];
+  errors: string[] = [];
+  playerId: string | null = null;
+
+  async open(): Promise<void> {
+    openClients.push(this);
+    this.socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    this.socket.on("message", (raw) => {
+      const message = JSON.parse(raw.toString()) as ServerMessage;
+      if (message.type === "state") this.views.push(message.view);
+      if (message.type === "event") this.events.push(message.event.kind);
+      if (message.type === "error") this.errors.push(message.message);
+      if (message.type === "welcome") this.playerId = message.playerId;
+    });
+    await new Promise<void>((resolve, reject) => {
+      this.socket.once("open", () => resolve());
+      this.socket.once("error", reject);
+    });
+  }
+
+  send(message: ClientMessage): void {
+    this.socket.send(JSON.stringify(message));
+  }
+
+  get view(): ClientView {
+    const latest = this.views.at(-1);
+    if (!latest) throw new Error("client has received no state yet");
+    return latest;
+  }
+
+  close(): void {
+    this.socket.close();
+  }
+}
+
+/** Let the server work through its queue (and, where asked, a timer). */
+const settle = (ms = 30): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Calling for buzzers now runs a short three-count first, so tests skip it
+ * rather than sleeping through it.
+ */
+function openBuzzers(host: TestClient): void {
+  host.send({ type: "host", action: { type: "openBuzzers" } });
+  host.send({ type: "host", action: { type: "openBuzzersNow" } });
+}
+
+async function setUpGame(): Promise<{
+  board: TestClient;
+  host: TestClient;
+  phone: TestClient;
+}> {
+  const board = new TestClient();
+  const host = new TestClient();
+  const phone = new TestClient();
+
+  await Promise.all([board.open(), host.open(), phone.open()]);
+  board.send({ type: "hello", surface: "board" });
+  host.send({ type: "hello", surface: "host" });
+  phone.send({ type: "hello", surface: "buzz", name: "Priya" });
+  await settle();
+
+  host.send({
+    type: "host",
+    action: { type: "loadGame", file: demoGame as never },
+  });
+  await settle();
+  host.send({ type: "host", action: { type: "startGame" } });
+  host.send({ type: "host", action: { type: "advanceIntro" } });
+  host.send({ type: "host", action: { type: "advanceIntro" } });
+  await settle();
+
+  return { board, host, phone };
+}
+
+describe("connecting", () => {
+  it("gives every surface a view of the room", async () => {
+    const { board, host, phone } = await setUpGame();
+    expect(board.view.phase).toBe("board");
+    expect(host.view.phase).toBe("board");
+    expect(phone.view.phase).toBe("board");
+    expect(phone.view.me?.name).toBe("Priya");
+  });
+
+  it("hands a phone a stable id it can rejoin with", async () => {
+    const { phone } = await setUpGame();
+    const originalId = phone.playerId;
+    expect(originalId).toBeTruthy();
+
+    phone.close();
+    await settle();
+
+    const returning = new TestClient();
+    await returning.open();
+    returning.send({ type: "hello", surface: "buzz", playerId: originalId! });
+    await settle();
+
+    expect(returning.view.me?.id).toBe(originalId);
+    expect(returning.view.me?.name).toBe("Priya");
+  });
+});
+
+describe("what each surface is allowed to see", () => {
+  it("never sends a clue answer to a phone", async () => {
+    const { host, phone } = await setUpGame();
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c0q0" } });
+    openBuzzers(host);
+    await settle();
+
+    expect(phone.view.clue?.answer).toBeUndefined();
+    // Not even the clue text - the clue is on the big screen for a reason.
+    expect(phone.view.clue?.text).toBe("");
+  });
+
+  it("keeps the entire answer key off the wire for players", async () => {
+    const { board, phone } = await setUpGame();
+    // The blunt version of the check: the demo's answers must not appear
+    // anywhere in anything a player's device has ever been sent.
+    const everythingPhoneSaw = JSON.stringify(phone.views);
+    const everythingBoardSaw = JSON.stringify(board.views);
+    for (const answer of ["Madagascar", "What is Paris?", "Who is Juliet?"]) {
+      expect(everythingPhoneSaw).not.toContain(answer);
+      expect(everythingBoardSaw).not.toContain(answer);
+    }
+  });
+
+  it("gives the host the answer immediately", async () => {
+    const { host } = await setUpGame();
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c0q0" } });
+    await settle();
+
+    expect(host.view.clue?.answer).toBe("What is Paris?");
+    // And the whole board, so the minimap can flag the Daily Doubles.
+    expect(host.view.board?.categories[2]?.tiles[4]?.dailyDouble).toBe(true);
+  });
+
+  it("shows the board the answer only once it is revealed", async () => {
+    const { board, host } = await setUpGame();
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c0q0" } });
+    await settle();
+    expect(board.view.clue?.answer).toBeUndefined();
+
+    host.send({ type: "host", action: { type: "revealAnswer" } });
+    await settle();
+    expect(board.view.clue?.answer).toBe("What is Paris?");
+  });
+
+  it("hides the Daily Double clue from the player who has to wager on it", async () => {
+    const { host, phone } = await setUpGame();
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c2q4" } });
+    await settle();
+
+    expect(host.view.phase).toBe("dailyDoubleWager");
+    expect(phone.view.me?.wagerPrompt).toBeDefined();
+    expect(phone.view.clue?.text).toBe("");
+  });
+});
+
+describe("permissions", () => {
+  it("refuses host intents from a phone", async () => {
+    const { host, phone } = await setUpGame();
+    phone.send({ type: "host", action: { type: "resetGame" } });
+    await settle();
+
+    expect(phone.errors.join()).toMatch(/Only the host/);
+    expect(host.view.phase).toBe("board"); // nothing happened
+  });
+
+  it("rejects a malformed game file with a message naming the problem", async () => {
+    const host = new TestClient();
+    await host.open();
+    host.send({ type: "hello", surface: "host" });
+    await settle();
+
+    host.send({
+      type: "host",
+      action: { type: "loadGame", file: { title: "Broken" } as never },
+    });
+    await settle();
+
+    expect(host.errors.join()).toMatch(/rounds/);
+    expect(host.view.hasGame).toBe(false);
+  });
+
+  it("survives a garbage message without dropping the room", async () => {
+    const { host } = await setUpGame();
+    host.send("not json" as never);
+    await settle();
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c0q0" } });
+    await settle();
+    expect(host.view.phase).toBe("clue");
+  });
+});
+
+describe("buzzing over the wire", () => {
+  it("runs a clue from pick to score", async () => {
+    const { board, host, phone } = await setUpGame();
+
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c0q0" } });
+    openBuzzers(host);
+    await settle();
+    expect(phone.view.me?.canBuzz).toBe(true);
+
+    phone.send({ type: "buzz", pressedAt: Date.now() });
+    // Past the grace window, so the server has picked a winner.
+    await settle(220);
+
+    expect(host.view.players[0]?.isAnswering).toBe(true);
+    expect(phone.view.me?.isAnswering).toBe(true);
+    expect(board.events).toContain("buzz");
+
+    host.send({ type: "host", action: { type: "judge", correct: true } });
+    await settle();
+
+    expect(phone.view.me?.score).toBe(200);
+    expect(board.view.players[0]?.score).toBe(200);
+  });
+
+  it("ignores an early buzz silently, making no sound over the host", async () => {
+    const { board, host, phone } = await setUpGame();
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c0q0" } });
+    await settle();
+
+    phone.send({ type: "buzz", pressedAt: Date.now() });
+    await settle();
+
+    // The button is inert before the buzzers are live: no penalty and, above
+    // all, no cue  -  an early press used to buzz aloud while the host was still
+    // reading the clue.
+    expect(phone.events).not.toContain("lockout");
+    expect(board.events).not.toContain("lockout");
+    expect(phone.view.me?.isAnswering).toBe(false);
+    expect(phone.view.me?.lockedOut).toBe(false);
+
+    // And it costs the player nothing: once the buzzers open they win it.
+    openBuzzers(host);
+    phone.send({ type: "buzz", pressedAt: Date.now() });
+    await settle(220);
+    expect(phone.view.me?.isAnswering).toBe(true);
+  });
+
+  it("stays silent for a buzz during the count-in", async () => {
+    const { host, phone } = await setUpGame();
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c0q0" } });
+    // Call for buzzers but let the count-in run rather than skipping it.
+    host.send({ type: "host", action: { type: "openBuzzers" } });
+    await settle();
+
+    expect(phone.view.buzzArming).toBe(true);
+    phone.send({ type: "buzz", pressedAt: Date.now() });
+    await settle();
+
+    expect(phone.events).not.toContain("lockout");
+    expect(phone.view.me?.isAnswering).toBe(false);
+  });
+
+  it("will not accept a buzz claiming to predate the buzzers opening", async () => {
+    const { host, phone } = await setUpGame();
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c0q0" } });
+    openBuzzers(host);
+    await settle();
+
+    // A phone with a skewed (or doctored) clock claiming an impossible time.
+    phone.send({ type: "buzz", pressedAt: Date.now() - 60_000 });
+    await settle(220);
+
+    const me = host.view.players.find((player) => player.name === "Priya");
+    expect(me?.isAnswering).toBe(true);
+    // Clamped to the window that has actually elapsed, not 60 seconds early.
+    expect(me?.buzzDeltaMs).toBe(0);
+  });
+
+  it("times out a clue nobody rings in on", async () => {
+    const { board, host } = await setUpGame();
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c0q0" } });
+    openBuzzers(host);
+    // Wait out the full buzz window.
+    await settle(BUZZ_WINDOW_MS + 500);
+
+    expect(host.view.phase).toBe("clueResolved");
+    expect(board.view.clue?.answer).toBe("What is Paris?");
+  }, 20_000);
+});
+
+describe("a phone dropping out", () => {
+  it("keeps the seat and the score", async () => {
+    const { host, phone } = await setUpGame();
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c0q0" } });
+    openBuzzers(host);
+    await settle();
+    phone.send({ type: "buzz", pressedAt: Date.now() });
+    await settle(220);
+    host.send({ type: "host", action: { type: "judge", correct: true } });
+    await settle();
+
+    phone.close();
+    await settle(60);
+
+    const seat = host.view.players.find((player) => player.name === "Priya");
+    expect(seat).toBeDefined();
+    expect(seat?.score).toBe(200);
+    expect(seat?.connected).toBe(false);
+  });
+});

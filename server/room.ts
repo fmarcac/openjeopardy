@@ -1,0 +1,610 @@
+/**
+ * The room: sockets, timers, and the single authoritative copy of the game.
+ *
+ * All rule reasoning lives in `src/shared/rules.ts`. This file's job is to
+ * decide *when* to dispatch (timers, grace windows) and *who* may dispatch
+ * (surface permissions), then push a redacted view to every connected client.
+ */
+
+import type { WebSocket } from "ws";
+
+import { parseGame } from "../src/shared/schema.js";
+import { generateGame, remainingGames } from "../src/shared/bank.js";
+import {
+  loadBank,
+  loadLedger,
+  recordPlayed,
+  reloadBank,
+} from "./bank-store.js";
+import {
+  initialState,
+  reduce,
+  type Action,
+  type GameState,
+  type Player,
+} from "../src/shared/rules.js";
+import { project } from "../src/shared/views.js";
+import {
+  ANSWER_WINDOW_MS,
+  BUZZ_ARM_MS,
+  BUZZ_GRACE_MS,
+  BUZZ_WINDOW_MS,
+  FINAL_THINK_MS,
+  type ClientMessage,
+  type GameEvent,
+  type ServerMessage,
+  type Surface,
+} from "../src/shared/protocol.js";
+
+/** No I, O, 0, or 1 - room codes get read aloud across a noisy room. */
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function makeRoomCode(length = 4): string {
+  let code = "";
+  for (let i = 0; i < length; i += 1) {
+    code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+  }
+  return code;
+}
+
+/**
+ * What the bank can currently deal, and whether it can do so from fact-checked
+ * questions alone.
+ *
+ * Fact-checking arrives a batch at a time, so for most of its life the bank is
+ * partly verified. Insisting on verified-only the moment the first clue is
+ * confirmed would cut the available games by an order of magnitude and then
+ * fail outright - so it prefers verified, and falls back to the whole bank when
+ * verified can no longer fill a board. The host is told which it is.
+ */
+function bankCapacity(): { gamesLeft: number; verifiedOnly: boolean } {
+  const bank = loadBank();
+  const ledger = loadLedger();
+  const verified = remainingGames(bank, ledger, { verifiedOnly: true });
+  if (verified > 0) return { gamesLeft: verified, verifiedOnly: true };
+  return {
+    gamesLeft: remainingGames(bank, ledger, { verifiedOnly: false }),
+    verifiedOnly: false,
+  };
+}
+
+let playerCounter = 0;
+function makePlayerId(): string {
+  playerCounter += 1;
+  return `p${playerCounter}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+interface ClientInfo {
+  surface: Surface;
+  playerId: string | null;
+}
+
+type TimerName =
+  | "buzzArm"
+  | "buzzWindow"
+  | "buzzGrace"
+  | "answer"
+  | "finalThink";
+
+export class Room {
+  readonly code = makeRoomCode();
+
+  private state: GameState = initialState(this.code);
+  private readonly clients = new Map<WebSocket, ClientInfo>();
+  private readonly timers = new Map<TimerName, NodeJS.Timeout>();
+  /** Server time at which the buzzers opened, for converting presses to offsets. */
+  private buzzOpenedAt = 0;
+  /**
+   * Bank content dealt into the loaded game but not yet spent. Held until the
+   * game actually starts so the host can generate and discard boards freely.
+   */
+  private pendingUsage: {
+    title: string;
+    categoryIds: readonly string[];
+    clueIds: readonly string[];
+  } | null = null;
+
+  constructor(private joinUrl: string) {}
+
+  setJoinUrl(url: string): void {
+    this.joinUrl = url;
+  }
+
+  // --- Connection lifecycle -------------------------------------------------
+
+  connect(socket: WebSocket): void {
+    this.clients.set(socket, { surface: "board", playerId: null });
+
+    socket.on("message", (raw: Buffer | string) => {
+      let message: ClientMessage;
+      try {
+        message = JSON.parse(raw.toString()) as ClientMessage;
+      } catch {
+        return this.send(socket, {
+          type: "error",
+          message: "Malformed message",
+        });
+      }
+      try {
+        this.handle(socket, message);
+      } catch (error) {
+        console.error("[room] failed to handle message", message, error);
+        this.send(socket, {
+          type: "error",
+          message: "Something went wrong handling that",
+        });
+      }
+    });
+
+    socket.on("close", () => {
+      const info = this.clients.get(socket);
+      this.clients.delete(socket);
+      // Keep the seat and the score - phones sleep, tabs get backgrounded, and
+      // a dropped socket should never cost anyone their money.
+      if (info?.playerId && !this.hasLiveSocketFor(info.playerId)) {
+        this.dispatch({
+          type: "setConnected",
+          playerId: info.playerId,
+          connected: false,
+        });
+      }
+    });
+
+    socket.on("error", () => socket.close());
+  }
+
+  private hasLiveSocketFor(playerId: string): boolean {
+    for (const info of this.clients.values()) {
+      if (info.playerId === playerId) return true;
+    }
+    return false;
+  }
+
+  // --- Message handling -----------------------------------------------------
+
+  private handle(socket: WebSocket, message: ClientMessage): void {
+    const info = this.clients.get(socket);
+    if (!info) return;
+
+    switch (message.type) {
+      case "hello": {
+        info.surface = message.surface;
+        if (message.surface === "buzz") {
+          const existing = message.playerId
+            ? this.state.players.find(
+                (player) => player.id === message.playerId,
+              )
+            : undefined;
+          if (existing) {
+            info.playerId = existing.id;
+            this.dispatch({
+              type: "setConnected",
+              playerId: existing.id,
+              connected: true,
+            });
+          } else if (message.name?.trim()) {
+            info.playerId = this.addPhonePlayer(message.name);
+          }
+        }
+        this.send(socket, {
+          type: "welcome",
+          surface: info.surface,
+          playerId: info.playerId,
+          joinUrl: this.joinUrl,
+          roomCode: this.code,
+        });
+        this.sendState(socket, info);
+        return;
+      }
+
+      case "ping":
+        this.send(socket, {
+          type: "pong",
+          sentAt: message.sentAt,
+          serverTime: Date.now(),
+        });
+        return;
+
+      case "setName": {
+        const name = message.name.trim().slice(0, 16);
+        if (!name) return;
+        if (info.playerId) {
+          this.dispatch({
+            type: "renamePlayer",
+            playerId: info.playerId,
+            name,
+          });
+        } else {
+          info.playerId = this.addPhonePlayer(name);
+          this.send(socket, {
+            type: "welcome",
+            surface: info.surface,
+            playerId: info.playerId,
+            joinUrl: this.joinUrl,
+            roomCode: this.code,
+          });
+        }
+        return;
+      }
+
+      case "buzz":
+        if (info.playerId) this.registerBuzz(info.playerId, message.pressedAt);
+        return;
+
+      case "keyboardBuzz":
+        // Trusted only from the screen everyone can see.
+        if (info.surface === "board" || info.surface === "host") {
+          this.registerBuzz(message.playerId, message.pressedAt);
+        }
+        return;
+
+      case "submitWager":
+        if (info.playerId)
+          this.dispatch({
+            type: "submitWager",
+            playerId: info.playerId,
+            amount: message.amount,
+          });
+        return;
+
+      case "submitFinalResponse":
+        if (info.playerId) {
+          this.dispatch({
+            type: "submitFinalResponse",
+            playerId: info.playerId,
+            response: message.response.trim().slice(0, 120),
+          });
+        }
+        return;
+
+      case "host":
+        if (info.surface !== "host") {
+          return this.send(socket, {
+            type: "error",
+            message: "Only the host can do that",
+          });
+        }
+        this.handleHostAction(socket, message.action);
+        return;
+    }
+  }
+
+  private addPhonePlayer(name: string): string {
+    const id = makePlayerId();
+    const player: Player = {
+      id,
+      name: name.trim().slice(0, 16),
+      score: 0,
+      connected: true,
+      kind: "phone",
+      colorIndex: this.state.players.length,
+    };
+    this.dispatch({ type: "addPlayer", player });
+    return id;
+  }
+
+  private handleHostAction(
+    socket: WebSocket,
+    action: import("../src/shared/protocol.js").HostAction,
+  ): void {
+    switch (action.type) {
+      case "loadGame": {
+        const result = parseGame(action.file);
+        if (!result.ok) {
+          return this.send(socket, {
+            type: "error",
+            message: result.errors.join("\n"),
+          });
+        }
+        this.clearTimers();
+        // A hand-loaded game isn't from the bank, so nothing to record.
+        this.pendingUsage = null;
+        this.dispatch({ type: "loadGame", game: result.game });
+        return;
+      }
+
+      case "generateGame": {
+        try {
+          const bank = reloadBank();
+          // Prefer fact-checked questions; fall back to the whole bank when
+          // they can no longer fill a board. An unchecked question is better
+          // than no game - as long as nobody is told it was checked.
+          const { verifiedOnly } = bankCapacity();
+          const dealt = generateGame(bank, loadLedger(), {
+            seed: Date.now() % 2 ** 31,
+            verifiedOnly,
+            title: `Kviz ${new Date().toLocaleDateString("hr-HR")}`,
+          });
+          const result = parseGame(dealt.game);
+          if (!result.ok) {
+            return this.send(socket, {
+              type: "error",
+              message: `The bank produced an invalid game:\n${result.errors.join("\n")}`,
+            });
+          }
+          this.clearTimers();
+          // Held, not written: usage is only recorded once the game is started,
+          // so browsing generated boards doesn't burn through the bank.
+          this.pendingUsage = {
+            title: dealt.game.title,
+            categoryIds: dealt.categoryIds,
+            clueIds: dealt.clueIds,
+          };
+          this.dispatch({ type: "loadGame", game: result.game });
+        } catch (error) {
+          this.send(socket, {
+            type: "error",
+            message: (error as Error).message,
+          });
+        }
+        return;
+      }
+
+      case "addKeyboardPlayer": {
+        const player: Player = {
+          id: makePlayerId(),
+          name: action.name.trim().slice(0, 16) || "Player",
+          score: 0,
+          connected: true,
+          kind: "keyboard",
+          key: action.key,
+          colorIndex: this.state.players.length,
+        };
+        this.dispatch({ type: "addPlayer", player });
+        return;
+      }
+
+      case "setWagerFor":
+        // The host entering a wager on behalf of a player whose phone died.
+        this.dispatch({
+          type: "submitWager",
+          playerId: action.playerId,
+          amount: action.amount,
+        });
+        return;
+
+      case "startGame": {
+        // Draw the opening picker at random from whoever is in the room.
+        const contenders = this.state.players;
+        const first = contenders[Math.floor(Math.random() * contenders.length)];
+        const before = this.state.phase;
+        this.dispatch({
+          type: "startGame",
+          ...(first ? { firstPickerId: first.id } : {}),
+        });
+
+        // The game is now genuinely being played, so its content is spent.
+        if (
+          before === "lobby" &&
+          this.state.phase === "intro" &&
+          this.pendingUsage
+        ) {
+          try {
+            recordPlayed(this.pendingUsage);
+          } catch (error) {
+            // Losing the ledger write costs a possible repeat later; it must
+            // never stop a game that is about to start.
+            console.error("[room] could not record bank usage", error);
+          }
+          this.pendingUsage = null;
+        }
+        return;
+      }
+
+      case "openBuzzers":
+        this.dispatch({ type: "openBuzzers", at: Date.now() });
+        return;
+
+      case "openBuzzersNow":
+        this.clearTimer("buzzArm");
+        this.dispatch({ type: "openBuzzersNow", at: Date.now() });
+        return;
+
+      case "judge":
+        this.clearTimer("answer");
+        this.dispatch({
+          type: "judge",
+          correct: action.correct,
+          at: Date.now(),
+        });
+        return;
+
+      case "pickClue":
+        this.clearTimers();
+        this.dispatch({ type: "pickClue", clueId: action.clueId });
+        return;
+
+      case "revealFinalClue":
+        this.dispatch({ type: "revealFinalClue" });
+        return;
+
+      case "resetGame":
+      case "backToBoard":
+      case "nextRound":
+        this.clearTimers();
+        this.dispatch(action as Action);
+        return;
+
+      default:
+        // Every remaining host action maps one-to-one onto a rules action.
+        this.dispatch(action as Action);
+    }
+  }
+
+  // --- Buzzing --------------------------------------------------------------
+
+  private registerBuzz(playerId: string, pressedAt: number): void {
+    const now = Date.now();
+
+    // Until the buzzers are live, the button is simply inert: no penalty, no
+    // cue, no sound. It used to cost a quarter second and play a lockout buzz,
+    // which meant an early press made a noise over the host reading the clue  - 
+    // the one moment the room needs to be quiet.
+    if (!this.state.buzzersOpen) return;
+
+    // Clamp the client's claimed press time into the window that has actually
+    // elapsed, so a clock-skewed (or dishonest) phone can't buzz in the past.
+    const elapsed = now - this.buzzOpenedAt;
+    const offsetMs = Math.min(
+      Math.max(pressedAt - this.buzzOpenedAt, 0),
+      elapsed,
+    );
+
+    const before = this.state;
+    this.dispatch({ type: "buzz", playerId, offsetMs });
+    if (this.state === before) return;
+
+    // First buzz of this window starts the grace timer that picks the winner.
+    if (before.buzzQueue.length === 0) {
+      this.setTimer("buzzGrace", BUZZ_GRACE_MS, () => {
+        this.dispatch({ type: "resolveBuzz", at: Date.now() });
+        const answering = this.state.answeringPlayerId;
+        if (answering) {
+          this.clearTimer("buzzWindow");
+          this.broadcastEvent({ kind: "buzz", playerId: answering });
+          this.setTimer("answer", ANSWER_WINDOW_MS, () => {
+            // Advisory only: the clock is the show's, but the ruling stays the
+            // host's. Auto-docking a player because the host was mid-sentence
+            // is worse than a slightly generous clock.
+            this.broadcastEvent({ kind: "timeUp" });
+          });
+        }
+      });
+    }
+  }
+
+  // --- Dispatch and side effects -------------------------------------------
+
+  private dispatch(action: Action): void {
+    const before = this.state;
+    const next = reduce(before, action);
+    if (next === before) return;
+    this.state = next;
+    this.afterTransition(before, next);
+    this.broadcastState();
+  }
+
+  /** Timers and cues that follow from a state change. */
+  private afterTransition(before: GameState, after: GameState): void {
+    // The host called for buzzers: run the three-count, then open them.
+    if (!before.buzzArming && after.buzzArming) {
+      this.broadcastEvent({ kind: "buzzArming" });
+      this.setTimer("buzzArm", BUZZ_ARM_MS, () =>
+        this.dispatch({ type: "openBuzzersNow", at: Date.now() }),
+      );
+    }
+
+    if (!before.buzzersOpen && after.buzzersOpen) {
+      this.buzzOpenedAt = Date.now();
+      this.broadcastEvent({ kind: "buzzersOpen" });
+      this.setTimer("buzzWindow", BUZZ_WINDOW_MS, () =>
+        this.dispatch({ type: "buzzWindowExpired" }),
+      );
+    }
+
+    if (before.phase !== after.phase) {
+
+      if (after.phase === "dailyDoubleWager")
+        this.broadcastEvent({ kind: "dailyDouble" });
+      if (after.phase === "clue" && before.phase === "board")
+        this.broadcastEvent({ kind: "clueOpened" });
+      if (after.phase === "roundEnd") this.broadcastEvent({ kind: "roundEnd" });
+      if (after.phase === "podium") this.broadcastEvent({ kind: "gameOver" });
+
+      if (after.phase === "finalClue") {
+        this.broadcastEvent({ kind: "finalThink" });
+        this.setTimer("finalThink", FINAL_THINK_MS, () =>
+          this.broadcastEvent({ kind: "timeUp" }),
+        );
+      }
+
+      if (after.phase === "clueResolved") {
+        this.clearTimer("buzzWindow");
+        this.clearTimer("answer");
+      }
+    }
+
+    // Announce the scoring outcome so every surface can react in sync.
+    for (const player of after.players) {
+      const previous = before.players.find(
+        (candidate) => candidate.id === player.id,
+      );
+      if (!previous || previous.score === player.score) continue;
+      const delta = player.score - previous.score;
+      if (
+        before.answeringPlayerId === player.id ||
+        after.phase === "finalReveal"
+      ) {
+        this.broadcastEvent({
+          kind: delta > 0 ? "correct" : "wrong",
+          playerId: player.id,
+          delta,
+        });
+      }
+    }
+  }
+
+  // --- Timers ---------------------------------------------------------------
+
+  private setTimer(name: TimerName, ms: number, fn: () => void): void {
+    this.clearTimer(name);
+    this.timers.set(
+      name,
+      setTimeout(() => {
+        this.timers.delete(name);
+        fn();
+      }, ms),
+    );
+  }
+
+  private clearTimer(name: TimerName): void {
+    const timer = this.timers.get(name);
+    if (timer) {
+      clearTimeout(timer);
+      this.timers.delete(name);
+    }
+  }
+
+  private clearTimers(): void {
+    for (const name of [...this.timers.keys()]) this.clearTimer(name);
+  }
+
+  // --- Sending --------------------------------------------------------------
+
+  private send(socket: WebSocket, message: ServerMessage): void {
+    if (socket.readyState !== 1) return;
+    socket.send(JSON.stringify(message));
+  }
+
+  private sendState(socket: WebSocket, info: ClientInfo): void {
+    // Only the host is told how much the bank has left; it is a setup detail,
+    // and computing it is wasted work for the board and the phones.
+    let bank: { gamesLeft: number; verifiedOnly: boolean } | undefined;
+    if (info.surface === "host") {
+      try {
+        bank = bankCapacity();
+      } catch {
+        bank = { gamesLeft: 0, verifiedOnly: false };
+      }
+    }
+    this.send(socket, {
+      type: "state",
+      view: project(
+        this.state,
+        info.surface,
+        info.playerId,
+        this.joinUrl,
+        bank,
+      ),
+    });
+  }
+
+  private broadcastState(): void {
+    for (const [socket, info] of this.clients) this.sendState(socket, info);
+  }
+
+  private broadcastEvent(event: GameEvent): void {
+    for (const socket of this.clients.keys())
+      this.send(socket, { type: "event", event });
+  }
+}

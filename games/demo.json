@@ -1,0 +1,322 @@
+{
+  "title": "The House Game",
+  "author": "Built as the reference game for this project",
+  "rounds": [
+    {
+      "categories": [
+        {
+          "name": "World Capitals",
+          "clues": [
+            {
+              "clue": "A 324-metre iron tower has loomed over this capital on the Seine since 1889",
+              "answer": "What is Paris?"
+            },
+            {
+              "clue": "This Baltic capital's medieval Old Town is a UNESCO site, and the country it governs gave the world Skype",
+              "answer": "What is Tallinn?"
+            },
+            {
+              "clue": "At roughly 3,600 metres, this Bolivian city is the highest seat of government on Earth",
+              "answer": "What is La Paz?"
+            },
+            {
+              "clue": "Inaugurated in 1960, this purpose-built capital was laid out in the shape of an airplane",
+              "answer": "What is Brasilia?"
+            },
+            {
+              "clue": "This Kazakh capital has changed names repeatedly, including a stint as Nur-Sultan from 2019 to 2022",
+              "answer": "What is Astana?"
+            }
+          ]
+        },
+        {
+          "name": "The Periodic Table",
+          "clues": [
+            {
+              "clue": "Symbol O, atomic number 8, and about 21% of the air you are breathing right now",
+              "answer": "What is oxygen?"
+            },
+            {
+              "clue": "This liquid metal's symbol, Hg, comes from a Greek word meaning water-silver",
+              "answer": "What is mercury?"
+            },
+            {
+              "clue": "Element 79 takes its symbol from the Latin aurum",
+              "answer": "What is gold?"
+            },
+            {
+              "clue": "The noble gas just heavier than helium, it glows orange-red in a discharge tube",
+              "answer": "What is neon?"
+            },
+            {
+              "clue": "Element 96 honours the couple who discovered polonium and radium",
+              "answer": "What is curium?"
+            }
+          ]
+        },
+        {
+          "name": "Shakespeare",
+          "clues": [
+            {
+              "clue": "\"Wherefore art thou Romeo?\" is asked from a balcony by this teenager",
+              "answer": "Who is Juliet?"
+            },
+            {
+              "clue": "Three witches greet a Scottish general with a prophecy on a heath in this tragedy",
+              "answer": "What is Macbeth?"
+            },
+            {
+              "clue": "This Roman's assassination scene gives us \"Et tu, Brute?\"",
+              "answer": "Who is Julius Caesar?"
+            },
+            {
+              "clue": "Iago warns of the \"green-eyed monster\" of jealousy in this tragedy",
+              "answer": "What is Othello?"
+            },
+            {
+              "clue": "At roughly 4,000 lines, this tragedy is Shakespeare's longest play",
+              "answer": "What is Hamlet?",
+              "dailyDouble": true
+            }
+          ]
+        },
+        {
+          "name": "In the Kitchen",
+          "clues": [
+            {
+              "clue": "Cooking an egg gently in water without its shell produces this style of egg",
+              "answer": "What is poached?"
+            },
+            {
+              "clue": "This French technique plunges food briefly into boiling water, then straight into ice",
+              "answer": "What is blanching?"
+            },
+            {
+              "clue": "An emulsion of egg yolk, oil and acid, it is the parent sauce of aioli",
+              "answer": "What is mayonnaise?"
+            },
+            {
+              "clue": "Kikunae Ikeda identified this savoury fifth taste in 1908",
+              "answer": "What is umami?"
+            },
+            {
+              "clue": "A bain-marie is this piece of equipment, named for a legendary alchemist",
+              "answer": "What is a double boiler?"
+            }
+          ]
+        },
+        {
+          "name": "The Animal Kingdom",
+          "clues": [
+            {
+              "clue": "The largest animal that has ever lived, it can pass 150 tonnes",
+              "answer": "What is the blue whale?"
+            },
+            {
+              "clue": "A group of these Antarctic birds on land is called a waddle",
+              "answer": "What are penguins?"
+            },
+            {
+              "clue": "It is the only mammal capable of true sustained flight",
+              "answer": "What is a bat?"
+            },
+            {
+              "clue": "An octopus gets by on this many hearts",
+              "answer": "What is three?"
+            },
+            {
+              "clue": "This egg-laying Australian mammal has a bill, webbed feet and a venomous spur",
+              "answer": "What is the platypus?"
+            }
+          ]
+        },
+        {
+          "name": "Potpourri",
+          "clues": [
+            {
+              "clue": "A standard American stop sign has this many sides",
+              "answer": "What is eight?"
+            },
+            {
+              "clue": "A single day on this planet lasts longer than its entire year",
+              "answer": "What is Venus?"
+            },
+            {
+              "clue": "In music this Italian term instructs you to get gradually louder",
+              "answer": "What is a crescendo?"
+            },
+            {
+              "clue": "An estimated 650 million people watched this happen live in July 1969",
+              "answer": "What is the Apollo 11 moon landing?"
+            },
+            {
+              "clue": "A baker's dozen comes to this number",
+              "answer": "What is 13?"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "categories": [
+        {
+          "name": "Ancient History",
+          "clues": [
+            {
+              "clue": "She was the last active ruler of Egypt's Ptolemaic Kingdom",
+              "answer": "Who is Cleopatra?"
+            },
+            {
+              "clue": "Rome's first emperor took this name, meaning \"the revered one\"",
+              "answer": "Who is Augustus?"
+            },
+            {
+              "clue": "This Carthaginian general took war elephants over the Alps in 218 BC",
+              "answer": "Who is Hannibal?",
+              "dailyDouble": true
+            },
+            {
+              "clue": "282 laws inscribed on a basalt stele around 1750 BC make up this code",
+              "answer": "What is the Code of Hammurabi?"
+            },
+            {
+              "clue": "Vesuvius buried it in 79 AD; treasure hunters found it again in the 1700s",
+              "answer": "What is Pompeii?"
+            }
+          ]
+        },
+        {
+          "name": "Classical Music",
+          "clues": [
+            {
+              "clue": "He completed nine symphonies while going progressively deaf",
+              "answer": "Who is Beethoven?"
+            },
+            {
+              "clue": "This Venetian priest wrote the violin concertos known as The Four Seasons",
+              "answer": "Who is Vivaldi?"
+            },
+            {
+              "clue": "His 1812 Overture is scored, optimistically, for cannon",
+              "answer": "Who is Tchaikovsky?"
+            },
+            {
+              "clue": "This Austrian wrote his first symphony at the age of eight",
+              "answer": "Who is Mozart?"
+            },
+            {
+              "clue": "This Hungarian virtuoso wrote his Hungarian Rhapsodies for his own touring piano",
+              "answer": "Who is Liszt?"
+            }
+          ]
+        },
+        {
+          "name": "Rivers & Lakes",
+          "clues": [
+            {
+              "clue": "It is the longest river in South America, and carries the most water of any river anywhere",
+              "answer": "What is the Amazon?"
+            },
+            {
+              "clue": "The largest tropical lake in the world by area, it borders three countries",
+              "answer": "What is Lake Victoria?"
+            },
+            {
+              "clue": "Flowing through ten countries, it passes more borders than any other river",
+              "answer": "What is the Danube?"
+            },
+            {
+              "clue": "The deepest lake on Earth holds roughly a fifth of the planet's unfrozen fresh water",
+              "answer": "What is Lake Baikal?"
+            },
+            {
+              "clue": "Caesar crossed this modest Italian river in 49 BC, and the phrase outlived the river",
+              "answer": "What is the Rubicon?"
+            }
+          ]
+        },
+        {
+          "name": "Science & Invention",
+          "clues": [
+            {
+              "clue": "He published the general theory of relativity in 1915",
+              "answer": "Who is Einstein?"
+            },
+            {
+              "clue": "This Scottish bacteriologist noticed penicillin on a contaminated plate in 1928",
+              "answer": "Who is Alexander Fleming?"
+            },
+            {
+              "clue": "Watson and Crick described its double helix, using Rosalind Franklin's X-ray work",
+              "answer": "What is DNA?"
+            },
+            {
+              "clue": "One cycle per second, this unit honours a German physicist",
+              "answer": "What is the hertz?",
+              "dailyDouble": true
+            },
+            {
+              "clue": "In 1969 this network connected four American universities, and became the internet",
+              "answer": "What is ARPANET?"
+            }
+          ]
+        },
+        {
+          "name": "Literature",
+          "clues": [
+            {
+              "clue": "Tolstoy's doorstopper follows five aristocratic families through the Napoleonic wars",
+              "answer": "What is War and Peace?"
+            },
+            {
+              "clue": "\"Call me Ishmael\" opens this novel about an unwise pursuit of a white whale",
+              "answer": "What is Moby-Dick?"
+            },
+            {
+              "clue": "This Colombian gave us One Hundred Years of Solitude and the town of Macondo",
+              "answer": "Who is Gabriel Garcia Marquez?"
+            },
+            {
+              "clue": "Newspeak, the Thought Police and Room 101 all come from this dystopia",
+              "answer": "What is Nineteen Eighty-Four?"
+            },
+            {
+              "clue": "Her Tale of Genji, written around 1010, has a claim to being the first novel",
+              "answer": "Who is Murasaki Shikibu?"
+            }
+          ]
+        },
+        {
+          "name": "Before & After",
+          "clues": [
+            {
+              "clue": "The Beatles' yellow underwater vessel becomes lunch on a long roll",
+              "answer": "What is a Yellow Submarine sandwich?"
+            },
+            {
+              "clue": "Scotland's most famous lake-dweller becomes a vehicle that crushes cars at an arena",
+              "answer": "What is the Loch Ness Monster Truck?"
+            },
+            {
+              "clue": "Dickens' miser becomes Disney's richest duck",
+              "answer": "Who is Ebenezer Scrooge McDuck?"
+            },
+            {
+              "clue": "The first US president becomes the district he never lived to see finished",
+              "answer": "What is George Washington, D.C.?"
+            },
+            {
+              "clue": "The Greeks' hollow gift to Troy becomes a measure of what is under the hood",
+              "answer": "What is Trojan horsepower?"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "final": {
+    "category": "Islands",
+    "clue": "Of the world's ten largest islands, this is the only one whose entire territory is a single sovereign nation",
+    "answer": "What is Madagascar?"
+  }
+}
