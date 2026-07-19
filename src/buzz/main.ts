@@ -158,7 +158,7 @@ function render(view: ClientView, context: RenderContext): Node {
       frame.append(renderPicker(view, context));
       break;
     case "waiting":
-      frame.append(renderWaiting(waitingMessage(view)!));
+      frame.append(renderWaiting(waitingMessage(view)!, view, context));
       break;
     case "buzzer": {
       const mode = currentMode(view, buzzSentForClue, held(context));

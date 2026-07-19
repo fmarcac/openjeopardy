@@ -15,6 +15,7 @@ import {
   BUZZ_ARM_MS,
   BUZZ_WINDOW_MS,
   MAX_EARLY_PENALTY_MS,
+  PICK_WINDOW_MS,
 } from "../shared/protocol.js";
 import type { ClientView } from "../shared/views.js";
 import { armsAt, COPY, standbySub, type Mode } from "./modes.js";
@@ -247,13 +248,41 @@ export function renderBuzzer(
       },
     );
   } else if (mode === "open") {
-    context.countdown(view.buzzClosesAt, BUZZ_WINDOW_MS, (_left, progress) =>
-      fill(progress),
-    );
+    // The bar alone was not a clock. Ten seconds is long enough that a player
+    // cannot tell four from eight by looking at it, and the number is the
+    // difference between hurrying and assuming there is time.
+    context.countdown(view.buzzClosesAt, BUZZ_WINDOW_MS, (left, progress) => {
+      sub.textContent = left > 0 ? `${left.toFixed(1)}s` : "Closing";
+      fill(progress);
+    });
   } else if (mode === "won") {
     context.countdown(view.answerDueAt, ANSWER_WINDOW_MS, (left, progress) => {
       sub.textContent =
         left > 0 ? `${left.toFixed(1)}s  -  say it out loud` : "Out of time";
+      fill(progress);
+    });
+  } else if (mode === "beaten" || mode === "locked") {
+    /*
+     * Somebody else's clock, on the phone of somebody who is out of this one.
+     *
+     * Worth showing rather than leaving blank: a wrong answer hands the clue to
+     * the next player in the queue and a missed one reopens the buzzers, so
+     * this number is how long until this player might be back in it. Without it
+     * the screen reads as "you are done" when it means "wait".
+     */
+    context.countdown(view.answerDueAt, ANSWER_WINDOW_MS, (left, progress) => {
+      const who = mode === "beaten" ? beatenBy : "Answering";
+      sub.textContent =
+        left > 0 ? `${who}  -  ${left.toFixed(1)}s` : COPY[mode].sub;
+      fill(progress);
+    });
+  } else if (mode === "standby" && view.pickDueAt !== null) {
+    // Whoever is choosing, and how long they have. Everybody watches the same
+    // clock, which is the point of it running out and passing the board on.
+    context.countdown(view.pickDueAt, PICK_WINDOW_MS, (left, progress) => {
+      const picking = standbySub(view);
+      sub.textContent =
+        picking && left > 0 ? `${picking}  -  ${left.toFixed(1)}s` : copy.sub;
       fill(progress);
     });
   }

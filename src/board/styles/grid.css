@@ -30,6 +30,27 @@
   color: var(--player-color, var(--gold));
 }
 
+/*
+ * How long they have to choose.
+ *
+ * The pick happens on a phone nobody else can see, so without this the board
+ * simply waits and gives the room no reason. Set in the mono face, beside the
+ * name rather than under it, so it reads as an attribute of the person on the
+ * clock and not as another clock of its own.
+ */
+.on-deck__clock {
+  font-family: var(--font-mono);
+  font-size: var(--board-chip);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  color: var(--parchment-dim);
+}
+
+.on-deck__clock--urgent {
+  color: var(--signal);
+  animation: urgent-pulse 500ms ease-in-out infinite alternate;
+}
+
 .grid {
   display: grid;
   gap: var(--gap);

@@ -205,6 +205,35 @@ export function renderClue(
 }
 
 /**
+ * How long the buy-in stays open: the count-in first, then the window.
+ *
+ * The same two clocks a clue gets, because it is the same two moments - the
+ * room being counted in, and the room deciding. A door with no sign on it is
+ * the one thing this screen must not be.
+ */
+function renderBuyInClock(
+  view: ClientView,
+  context: RenderContext,
+): HTMLElement | null {
+  if (view.buzzArming) {
+    const count = h("div", { class: "daily-double__count", text: "" });
+    context.countdown(view.buzzOpensAt, BUZZ_ARM_MS, (left) => {
+      count.textContent = left > 0 ? String(Math.ceil(left)) : "Sad!";
+    });
+    return count;
+  }
+
+  if (!view.buzzersOpen) return null;
+  const clock = meter("Vrijeme za ulaz", true);
+  context.countdown(view.buzzClosesAt, BUZZ_WINDOW_MS, (left, progress) => {
+    clock.value.textContent = `${left.toFixed(1)}s`;
+    clock.value.classList.toggle("countdown__value--urgent", left < 3);
+    setFill(clock.fill, progress);
+  });
+  return clock.element;
+}
+
+/**
  * The square being uncovered, and the door being held open.
  *
  * The splash used to name one player and tell them to wager, because the show
@@ -212,7 +241,10 @@ export function renderClue(
  * play, so the screen calls for the room rather than for one person, and shows
  * the field filling up as thumbs land.
  */
-export function renderDailyDouble(view: ClientView): HTMLElement {
+export function renderDailyDouble(
+  view: ClientView,
+  context: RenderContext,
+): HTMLElement {
   const inField = view.written?.revealOrder ?? [];
   const names = view.players
     .filter((player) => inField.includes(player.id))
@@ -254,6 +286,9 @@ export function renderDailyDouble(view: ClientView): HTMLElement {
           ? h("span", { class: "daily-double__waiting", text: "Nobody in yet" })
           : null,
       ),
+      // How long is left to buy in. Without it the splash is a door with no
+      // sign on it - players have no way to know the offer is about to close.
+      renderBuyInClock(view, context),
     ),
   );
 }

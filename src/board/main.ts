@@ -108,11 +108,15 @@ const CUES: Record<GameEvent["kind"], () => void> = {
 };
 
 /** The board, the players, and whoever has the board - under every screen. */
-function shell(view: ClientView, showcase?: Showcase): DocumentFragment {
+function shell(
+  view: ClientView,
+  context: RenderContext,
+  showcase?: Showcase,
+): DocumentFragment {
   const fragment = document.createDocumentFragment();
   fragment.append(
     renderGrid(view, showcase),
-    showcase ? renderShowcase(view) : renderOnTheClock(view),
+    showcase ? renderShowcase(view) : renderOnTheClock(view, context),
     renderPodiums(view),
   );
   return fragment;
@@ -149,7 +153,7 @@ function render(view: ClientView, context: RenderContext): Node {
       break;
     // The square being uncovered, with the buy-in open over the top of it.
     case "dailyDoubleBuzz":
-      frame.append(shell(view), renderDailyDouble(view));
+      frame.append(shell(view, context), renderDailyDouble(view, context));
       break;
     // Every written round draws the same scene: Final Jeopardy!, and a Daily
     // Double, which now runs the same four beats.
@@ -159,23 +163,23 @@ function render(view: ClientView, context: RenderContext): Node {
     case "finalWager":
     case "finalClue":
     case "finalReveal":
-      frame.append(shell(view), renderWritten(view, context));
+      frame.append(shell(view, context), renderWritten(view, context));
       break;
     case "roundEnd":
       frame.append(
-        shell(view),
+        shell(view, context),
         renderRoundCard(view.board?.roundName ?? "", "Round complete"),
       );
       break;
     case "categoryReveal":
-      frame.append(shell(view, { index: view.categoryRevealIndex }));
+      frame.append(shell(view, context, { index: view.categoryRevealIndex }));
       break;
     case "clue":
     case "clueResolved":
-      frame.append(shell(view), renderClue(view, context));
+      frame.append(shell(view, context), renderClue(view, context));
       break;
     default:
-      frame.append(shell(view));
+      frame.append(shell(view, context));
   }
 
   return frame;

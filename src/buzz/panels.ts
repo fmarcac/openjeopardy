@@ -7,7 +7,11 @@ import { audio } from "../audio/cues.js";
 import { h } from "../client/dom.js";
 import { money, playerTint } from "../client/format.js";
 import type { RenderContext } from "../client/surface.js";
-import { PICK_WINDOW_MS, writingWindowMs } from "../shared/rules.js";
+import {
+  ANSWER_WINDOW_MS,
+  PICK_WINDOW_MS,
+  writingWindowMs,
+} from "../shared/rules.js";
 import type { ClientView } from "../shared/views.js";
 
 /** Enter submits, on every input on this screen - a phone keyboard has no Tab. */
@@ -218,13 +222,47 @@ export function renderPicker(
   );
 }
 
-export function renderWaiting(message: string): HTMLElement {
-  return h(
+/**
+ * Nothing to do, and how long for.
+ *
+ * A player out of a written round used to get a bare sentence and no clock, so
+ * "watch the board" had no end in sight. Whatever the room is counting is
+ * counted here too - it is the same thirty seconds, and knowing that is the
+ * difference between waiting and wondering whether the phone has frozen.
+ */
+export function renderWaiting(
+  message: string,
+  view?: ClientView,
+  context?: RenderContext,
+): HTMLElement {
+  const panel = h(
     "div",
     { class: "panel" },
     h("div", { class: "panel__title", text: message }),
     h("div", { class: "panel__hint", text: "Watch the board" }),
   );
+
+  if (!view || !context) return panel;
+
+  const deadline = view.finalDueAt ?? view.answerDueAt ?? view.pickDueAt;
+  if (deadline === null) return panel;
+
+  const window =
+    view.finalDueAt !== null
+      ? writingWindowMs(view.phase)
+      : view.answerDueAt !== null
+        ? ANSWER_WINDOW_MS
+        : PICK_WINDOW_MS;
+
+  const seconds = h("div", { class: "panel__clock", text: "" });
+  const meter = h("div", { class: "panel__meter" });
+  context.countdown(deadline, window, (left, progress) => {
+    seconds.textContent = left > 0 ? `${left.toFixed(1)}s` : "Time";
+    seconds.classList.toggle("panel__clock--urgent", left > 0 && left < 6);
+    meter.style.setProperty("--fill", String(progress));
+  });
+  panel.append(seconds, meter);
+  return panel;
 }
 
 export function renderJoin(

@@ -372,3 +372,21 @@
 .daily-double__waiting {
   color: var(--parchment-dim);
 }
+
+/* The count-in to the buy-in opening, at the same weight the clue's is. */
+.daily-double__count {
+  margin-top: 1rem;
+  font-family: var(--font-board);
+  font-weight: 900;
+  font-size: clamp(2.5rem, 6vw, 5rem);
+  line-height: 0.9;
+  color: var(--gold-bright);
+  text-shadow: var(--shadow-hard);
+  font-variant-numeric: tabular-nums;
+  animation: count-pop 1s steps(1, end) infinite;
+}
+
+/* And the window itself, once it is open. */
+.daily-double .countdown {
+  margin-top: 1.25rem;
+}

@@ -553,6 +553,68 @@ describe("the phone specifically", () => {
     expect(document.body.textContent).toContain("Priya is picking");
   });
 
+  /*
+   * Every clock a player is subject to has to be visible to them. The buzz
+   * window in particular was a draining bar with no number on it - ten seconds
+   * is long enough that nobody can tell four from eight by looking.
+   */
+  it("puts a number on the buzz window, not just a bar", async () => {
+    await import("../buzz/main.js");
+    const socket = sockets[0]!;
+    socket.emit("open");
+    socket.deliver({
+      type: "welcome",
+      surface: "buzz",
+      playerId: "p1",
+      joinUrl: "http://test.local/buzz",
+      roomCode: "TEST",
+    });
+    socket.deliver({
+      type: "state",
+      view: viewFor("buzz", "p1", (s) => ({
+        ...s,
+        phase: "clue",
+        activeClueId: "r0c0q0",
+        buzzersOpen: true,
+        buzzClosesAt: Date.now() + 7_000,
+      })),
+    });
+
+    // The ticker is stubbed out in these tests, so assert the wiring rather
+    // than a rendered figure: the sub-label is the element it writes into.
+    expect(document.querySelector(".buzzer--open")).not.toBeNull();
+    expect(document.querySelector(".buzzer__sub")).not.toBeNull();
+  });
+
+  it("gives a player who is out of the round a clock to wait on", async () => {
+    await import("../buzz/main.js");
+    const socket = sockets[0]!;
+    socket.emit("open");
+    socket.deliver({
+      type: "welcome",
+      surface: "buzz",
+      playerId: "p1",
+      joinUrl: "http://test.local/buzz",
+      roomCode: "TEST",
+    });
+    socket.deliver({
+      type: "state",
+      view: viewFor("buzz", "p1", (s) => ({
+        ...s,
+        phase: "finalClue",
+        // p2 is in the round; p1 is watching.
+        writtenField: ["p2"],
+        wagers: { p2: 100 },
+        finalDueAt: Date.now() + 30_000,
+      })),
+    });
+
+    expect(document.body.textContent).toContain("out of this one");
+    // A bare sentence with no clock is what this replaced.
+    expect(document.querySelector(".panel__clock")).not.toBeNull();
+    expect(document.querySelector(".panel__meter")).not.toBeNull();
+  });
+
   it("takes one finger at a time, however many are on the glass", async () => {
     await import("../buzz/main.js");
     const socket = sockets[0]!;

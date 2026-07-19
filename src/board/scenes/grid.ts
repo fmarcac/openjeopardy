@@ -2,6 +2,8 @@
 
 import { h, isNew } from "../../client/dom.js";
 import { money, playerTint } from "../../client/format.js";
+import type { RenderContext } from "../../client/surface.js";
+import { PICK_WINDOW_MS } from "../../shared/protocol.js";
 import type { ClientView } from "../../shared/views.js";
 
 /**
@@ -114,7 +116,24 @@ export function renderShowcase(view: ClientView): HTMLElement {
  * from where the camera is; here it has to be said out loud on screen, or the
  * host ends up repeating it before every single clue.
  */
-export function renderOnTheClock(view: ClientView): HTMLElement {
+/** The seconds left to choose, or nothing when no clock is running. */
+function renderPickClock(
+  view: ClientView,
+  context: RenderContext,
+): HTMLElement | null {
+  if (view.pickDueAt === null) return null;
+  const value = h("span", { class: "on-deck__clock", text: "" });
+  context.countdown(view.pickDueAt, PICK_WINDOW_MS, (left) => {
+    value.textContent = `${left.toFixed(1)}s`;
+    value.classList.toggle("on-deck__clock--urgent", left < 4);
+  });
+  return value;
+}
+
+export function renderOnTheClock(
+  view: ClientView,
+  context: RenderContext,
+): HTMLElement {
   if (view.phase !== "board") return h("div", { class: "on-deck" });
 
   const control = view.players.find((player) => player.hasControl);
@@ -141,6 +160,10 @@ export function renderOnTheClock(view: ClientView): HTMLElement {
       ],
       text: control.name,
     }),
+    // Their clock, where the room can see it. The pick sits on a phone nobody
+    // else can look at, so without this the board just waits with no reason
+    // given - and running it out passes the board on, which needs warning.
+    renderPickClock(view, context),
   );
 }
 
