@@ -45,7 +45,7 @@ export const COPY: Record<Mode, { label: string; sub: string }> = {
   queued: { label: "In line", sub: "it comes to you if they miss" },
   beaten: { label: "", sub: "got in first" },
   locked: { label: "Locked out", sub: "Sit this clue out" },
-  // The label is the handicap counting down, written by the ticker. The reason
+  // The label is the handicap counting down,-written by the ticker. The reason
   // is spelled out rather than implied: a player who is still waiting while the
   // room's buzzers are already gold is owed a sentence explaining why.
   held: { label: "", sub: "You pressed early  -  hold on" },

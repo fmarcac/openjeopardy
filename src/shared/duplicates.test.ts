@@ -61,7 +61,7 @@ describe("kinds of duplicate", () => {
   /** Punctuation, case and diacritics all fold away before the keys are cut. */
   it("treats a retyped clue with different punctuation as the same clue", () => {
     const duplicates = findDuplicates([
-      clue("a", { clue: "Grad na rijeci Savi  -  glavni grad Hrvatske." }),
+      clue("a", { clue: "Grad na rijeci Savi - glavni grad Hrvatske." }),
       clue("b", { clue: "grad na rijeci savi, glavni grad hrvatske" }),
     ]);
     expect(duplicates[0]!.kind).toBe("clue");

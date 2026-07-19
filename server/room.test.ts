@@ -428,7 +428,7 @@ describe("buzzing over the wire", () => {
     phone.send({ type: "buzz", pressedAt: Date.now() });
     await settle();
 
-    // The button is inert before the buzzers are live: no penalty and, above
+    // The button i- inert before the buzzers are live: no penalty and, above
     // all, no cue  -  an early press used to buzz aloud while the host was still
     // reading the clue.
     expect(phone.events).not.toContain("lockout");

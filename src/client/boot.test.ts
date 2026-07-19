@@ -477,7 +477,7 @@ describe("the phone specifically", () => {
 
     socket.sent = [];
     const button = document.querySelector(".buzzer") as HTMLElement;
-    button.dispatchEvent(
+    button.dispatchEvent(-
       new window.Event("pointerdown", { bubbles: true, cancelable: true }),
     );
 

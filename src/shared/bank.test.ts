@@ -234,7 +234,7 @@ describe("fact-checking gate", () => {
 // --- Categories left short by fact-checking ---------------------------------
 
 describe("a category the fact-check has thinned out", () => {
-  it("still parses  -  a short category is not corrupt data", async () => {
+  it("still parses - a short category is not corrupt data", async () => {
     const { bankSchema } = await import("./bank.js");
     const bank = buildBank(2);
     bank.categories[0]!.clues = bank.categories[0]!.clues.slice(0, 2);

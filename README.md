@@ -226,7 +226,7 @@ The board and the cockpit are laptop-first and carry a narrow-screen fallback.
 
 Two sources, in this order:
 
-1. **Recordings** in `public/audio/`  -  the theme, the time-up sting, the
+1. **Recordings** in `public/audio/` - the theme, the time-up sting, the
    right/wrong cues and the Daily Double.
 2. **Synthesis**, for everything else and for anything in (1) whose file is
    missing.
@@ -234,7 +234,7 @@ Two sources, in this order:
 The theme plays in the two places the room sits and waits: the 25 seconds after
 somebody rings in, and the 30 seconds of Final Jeopardy!, which now has a
 visible clock on the board and on every phone. The buzz-in cue only ever fires
-for the player who actually won the race  -  a press before the buzzers are live
+for the player who actually won the race - a press before the buzzers are live
 never reaches the server, so no amount of thumbing during the count-in makes a
 sound.
 
@@ -245,7 +245,7 @@ Those synthesized cues are the only sounds here that are unambiguously ours to
 distribute.
 
 > **The recordings are not.** They are the broadcast's. That is fine in a living
-> room and is not fine on a public URL  -  do not make this repository public or
+> room and is not fine on a public URL - do not make this repository public or
 > deploy it anywhere reachable with `public/audio/` in it. If you want to share
 > the project, `git rm -r --cached public/audio` and add it to `.gitignore`;
 > everything still works.

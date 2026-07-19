@@ -31,7 +31,7 @@ const DROPPED = resolve(ROOT, "questions", "dropped.json");
  * A clue's identity is its text, not its position.
  *
  * Position-derived ids meant that rebuilding the bank renumbered everything and
- * orphaned every fact-check verdict  -  thousands of checks thrown away to add
+ * orphaned every fact-check verdict - thousands of checks thrown away to add
  * one question. Hashing the clue means a rebuild keeps its homework.
  */
 function clueId(categoryId: string, clue: string): string {

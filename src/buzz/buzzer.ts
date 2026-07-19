@@ -163,7 +163,7 @@ export function renderBuzzer(
     class: "buzzer__sub",
     text:
       mode === "queue" && beatenBy
-        ? `${beatenBy} is answering  -  ${copy.sub}`
+        ? `${beatenBy} is answering - ${copy.sub}`
         : ((mode === "standby" ? standbySub(view) : null) ?? copy.sub),
   });
   // The draining bar lives on the button so the time left is where the thumb is.
@@ -267,7 +267,7 @@ export function renderBuzzer(
   } else if (mode === "won") {
     context.countdown(view.answerDueAt, ANSWER_WINDOW_MS, (left, progress) => {
       sub.textContent =
-        left > 0 ? `${left.toFixed(1)}s  -  say it out loud` : "Out of time";
+        left > 0 ? `${left.toFixed(1)}s - say it out loud` : "Out of time";
       fill(progress);
     });
   } else if (mode === "beaten" || mode === "locked") {
@@ -282,7 +282,7 @@ export function renderBuzzer(
     context.countdown(view.answerDueAt, ANSWER_WINDOW_MS, (left, progress) => {
       const who = mode === "beaten" ? beatenBy : "Answering";
       sub.textContent =
-        left > 0 ? `${who}  -  ${left.toFixed(1)}s` : COPY[mode].sub;
+        left > 0 ? `${who} - ${left.toFixed(1)}s` : COPY[mode].sub;
       fill(progress);
     });
   } else if (mode === "standby" && view.pickDueAt !== null) {
@@ -291,7 +291,7 @@ export function renderBuzzer(
     context.countdown(view.pickDueAt, PICK_WINDOW_MS, (left, progress) => {
       const picking = standbySub(view);
       sub.textContent =
-        picking && left > 0 ? `${picking}  -  ${left.toFixed(1)}s` : copy.sub;
+        picking && left > 0 ? `${picking} - ${left.toFixed(1)}s` : copy.sub;
       fill(progress);
     });
   }

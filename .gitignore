@@ -7,14 +7,14 @@ dist/
 # committed on purpose: they are the content, and the record of what was
 # checked and why something was thrown out.
 #
-# Only the genuinely derived parts of the verification scratch are ignored  - 
+# Only the genuinely derived parts of the verification scratch are ignored -
 # the batch files are sliced from the bank in seconds, and the ReviewerB logs are
 # raw agent transcripts, not evidence.
 questions/verify/batch-*.json
 questions/verify/*.log
 
 # Session transcripts and memories copied alongside the repo for reference.
-# Local context, not project content  -  and 15MB of it.
+# Local context, not project content - and 15MB of it.
 session/
 
 # SQLite write-ahead log and shared-memory files. The database itself is

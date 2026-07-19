@@ -36,7 +36,7 @@ export const bankCategorySchema = z.object({
   /**
    * Deliberately not `.min(5)`, even though a category needs five clues to be
    * dealt. Fact-checking removes individual questions, which can leave a
-   * category short  -  and a short category is not corrupt data, it is a
+   * category short - and a short category is not corrupt data, it is a
    * category waiting to be topped up. The generator skips it; the file keeps
    * it. Requiring five here made a routine drop unparse the whole bank.
    */
