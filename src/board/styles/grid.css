@@ -95,9 +95,19 @@
   opacity: 0;
 }
 
-/* --- Category reveal ------------------------------------------------------ */
+/* --- The opening showcase ------------------------------------------------- */
 
-/* The show reveals categories left to right. Each panel drops in and settles. */
+/*
+ * The categories are read out one at a time before anybody picks anything, the
+ * way the show does it. Three states run left to right across the board:
+ *
+ *   pending  a blank lit panel - the name is still behind it
+ *   current  the one being read, raised and lit
+ *   done     read, settled back into the board
+ *
+ * The host drives the pace, so a category stays up for exactly as long as it
+ * takes to say something about it.
+ */
 @keyframes drop-in {
   from {
     opacity: 0;
@@ -109,16 +119,83 @@
   }
 }
 
-.grid--revealing .column {
+.grid--showcase .column {
   perspective: 900px;
+  transition:
+    transform var(--dur-flip) var(--ease-settle),
+    filter var(--dur-flip) var(--ease-out),
+    opacity var(--dur-flip) var(--ease-out);
 }
 
-.grid--revealing .tile--category {
-  animation: drop-in 520ms var(--ease-settle) backwards;
-  animation-delay: calc(var(--col) * 110ms);
+/* Still behind the panel: lit, but holding nothing. */
+.grid--showcase .column--pending .tile--category {
+  background: linear-gradient(180deg, #0a1074, #060a4a);
 }
 
-.grid--revealing .tile:not(.tile--category) {
-  animation: drop-in 380ms var(--ease-settle) backwards;
-  animation-delay: calc(var(--col) * 110ms + var(--row) * 45ms + 180ms);
+.grid--showcase .column--pending .tile:not(.tile--category) {
+  opacity: 0.35;
+}
+
+/* The one being read. Raised off the board and brought up to full brightness. */
+.grid--showcase .column--current {
+  transform: translateY(-0.6rem) scale(1.03);
+  z-index: 2;
+  filter: brightness(1.12);
+}
+
+.grid--showcase .column--current .tile--category {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    0 0 0 3px var(--gold),
+    0 0 3.5rem rgb(230 184 79 / 0.45);
+}
+
+.grid--showcase .column--current .tile__category-text {
+  animation: drop-in 420ms var(--ease-settle);
+}
+
+/* Already read: settled back, slightly out of the way of the live one. */
+.grid--showcase .column:not(.column--current):not(.column--pending) {
+  opacity: 0.72;
+}
+
+/*
+ * The caption. It takes the strip the "who picks next" line uses during play,
+ * so the board's height never jumps between the showcase and the first pick.
+ */
+.showcase {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  min-height: 2.2rem;
+  padding: 0 var(--gap);
+  text-align: center;
+}
+
+.showcase__count {
+  font-family: var(--font-mono);
+  font-size: clamp(0.6rem, 0.9vw, 0.85rem);
+  letter-spacing: 0.3em;
+  color: var(--parchment-dim);
+}
+
+.showcase__name {
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: clamp(1.4rem, 3.4vw, 3.4rem);
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--gold);
+  text-shadow: var(--shadow-hard);
+  text-wrap: balance;
+}
+
+.showcase__range {
+  font-family: var(--font-mono);
+  font-size: clamp(0.6rem, 0.9vw, 0.85rem);
+  letter-spacing: 0.22em;
+  color: var(--parchment-dim);
 }

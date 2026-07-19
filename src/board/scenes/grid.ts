@@ -4,31 +4,59 @@ import { h } from "../../client/dom.js";
 import { money, playerTint } from "../../client/format.js";
 import type { ClientView } from "../../shared/views.js";
 
+/**
+ * During the opening showcase the grid is drawn one category at a time: the one
+ * being read is lit, the ones behind it have settled, and the ones ahead are
+ * still blank panels. `index` is the category currently being read.
+ */
+export interface Showcase {
+  readonly index: number;
+}
+
 export function renderGrid(
   view: ClientView,
-  revealing: boolean,
+  showcase?: Showcase,
 ): HTMLElement {
   const board = view.board;
   if (!board) return h("div");
 
   const rows = board.categories[0]?.tiles.length ?? 5;
   const grid = h("div", {
-    class: ["grid", revealing && "grid--revealing"],
+    class: ["grid", showcase && "grid--showcase"],
     style: { gridTemplateColumns: `repeat(${board.categories.length}, 1fr)` },
   });
 
   board.categories.forEach((category, columnIndex) => {
+    const state = !showcase
+      ? "live"
+      : columnIndex < showcase.index
+        ? "done"
+        : columnIndex === showcase.index
+          ? "current"
+          : "pending";
+
     const column = h("div", {
-      class: "column",
+      class: [
+        "column",
+        state === "current" && "column--current",
+        state === "pending" && "column--pending",
+      ],
       style: { "--rows": String(rows), "--col": String(columnIndex) },
     });
+
     column.append(
       h(
         "div",
         { class: "tile tile--category" },
-        h("div", { class: "tile__category-text", text: category.name }),
+        h("div", {
+          class: "tile__category-text",
+          // A category not yet read stays blank, the way the set holds them
+          // behind the panels until the announcer gets to them.
+          text: state === "pending" ? "" : category.name,
+        }),
       ),
     );
+
     category.tiles.forEach((tile, rowIndex) => {
       column.append(
         h(
@@ -42,10 +70,43 @@ export function renderGrid(
         ),
       );
     });
+
     grid.append(column);
   });
 
   return grid;
+}
+
+/**
+ * The caption under the showcase: the category being read, big, with its
+ * position in the run so the room can see how many are left.
+ *
+ * This is the bit that was missing. The opening used to be two presses of
+ * Continue and a board appearing fully formed, which gave the room nothing to
+ * watch and the host nothing to read out.
+ */
+export function renderShowcase(view: ClientView): HTMLElement {
+  const categories = view.board?.categories ?? [];
+  const index = Math.min(view.categoryRevealIndex, categories.length - 1);
+  const category = categories[index];
+  if (!category) return h("div", { class: "showcase" });
+
+  const values = category.tiles.map((tile) => tile.value);
+  const range =
+    values.length > 0
+      ? `${money(Math.min(...values))} - ${money(Math.max(...values))}`
+      : "";
+
+  return h(
+    "div",
+    { class: "showcase" },
+    h("div", {
+      class: "showcase__count",
+      text: `${index + 1} / ${categories.length}`,
+    }),
+    h("div", { class: "showcase__name", text: category.name }),
+    h("div", { class: "showcase__range", text: range }),
+  );
 }
 
 /**
@@ -54,8 +115,7 @@ export function renderGrid(
  * host ends up repeating it before every single clue.
  */
 export function renderOnTheClock(view: ClientView): HTMLElement {
-  if (view.phase !== "board" && view.phase !== "categoryReveal")
-    return h("div", { class: "on-deck" });
+  if (view.phase !== "board") return h("div", { class: "on-deck" });
 
   const control = view.players.find((player) => player.hasControl);
   if (!control) {

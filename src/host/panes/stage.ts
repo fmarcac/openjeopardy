@@ -11,26 +11,8 @@ import { renderClue, renderDailyDouble } from "./clue.js";
 import { renderFinal, renderPodium, renderRoundEnd } from "./final.js";
 import { renderPickPrompt } from "./picker.js";
 import { renderSetup } from "./setup.js";
-import { actions, button, eyebrow, type Cockpit } from "../ui.js";
-
-function renderOpening({ act }: Cockpit): HTMLElement {
-  return h(
-    "div",
-    { class: "setup" },
-    eyebrow("Opening"),
-    h("div", {
-      class: "clue-read",
-      text: "The board is running its opening. Continue when the room is ready.",
-    }),
-    actions(
-      button({
-        text: "Continue",
-        primary: true,
-        onClick: () => act({ type: "advanceIntro" }),
-      }),
-    ),
-  );
-}
+import { renderOpening, renderShowcase } from "./showcase.js";
+import type { Cockpit } from "../ui.js";
 
 export function renderStage(
   cockpit: Cockpit,
@@ -46,8 +28,10 @@ export function renderStage(
       pane.append(renderSetup(cockpit, onFile));
       break;
     case "intro":
-    case "categoryReveal":
       pane.append(renderOpening(cockpit));
+      break;
+    case "categoryReveal":
+      pane.append(renderShowcase(cockpit));
       break;
     case "board":
       pane.append(renderPickPrompt(cockpit));

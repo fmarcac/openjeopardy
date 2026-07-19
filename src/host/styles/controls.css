@@ -14,8 +14,8 @@
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--parchment);
-  background: var(--rack-raised);
+  color: var(--text);
+  background: var(--surface-2);
   border: 1px solid var(--line);
   transition:
     background var(--dur-quick),
@@ -23,7 +23,7 @@
 }
 
 .btn:hover:not(:disabled) {
-  background: var(--rack-hover);
+  background: var(--surface-3);
 }
 
 .btn:disabled {
@@ -32,13 +32,28 @@
 }
 
 .btn--primary {
-  color: var(--ink);
-  background: var(--gold);
-  border-color: var(--gold);
+  color: var(--text-on-accent);
+  background: var(--accent);
+  border-color: var(--accent-text);
 }
 
 .btn--primary:hover:not(:disabled) {
-  background: var(--gold-bright);
+  background: var(--accent-bright);
+}
+
+/* A control that is not part of running the game - the theme toggle. It sits in
+   the rail beside the room code and must not compete with anything there. */
+.btn--quiet {
+  align-self: flex-start;
+  padding: 0.45em 0.9em;
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  background: transparent;
+}
+
+.btn--quiet:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface-2);
 }
 
 /* Judging is the highest-stakes pair of buttons in the app: big, far apart,
@@ -60,25 +75,25 @@
 }
 
 .judge__btn--correct {
-  color: var(--go);
-  border-color: var(--go);
-  background: rgb(61 220 132 / 0.1);
+  color: var(--ok);
+  border-color: var(--ok);
+  background: var(--ok-wash);
 }
 
 .judge__btn--correct:hover:not(:disabled) {
-  color: var(--ink);
-  background: var(--go);
+  color: var(--text-on-accent);
+  background: var(--ok);
 }
 
 .judge__btn--wrong {
-  color: var(--signal);
-  border-color: var(--signal);
-  background: rgb(255 61 61 / 0.1);
+  color: var(--danger);
+  border-color: var(--danger);
+  background: var(--danger-wash);
 }
 
 .judge__btn--wrong:hover:not(:disabled) {
-  color: var(--ink);
-  background: var(--signal);
+  color: var(--text-on-accent);
+  background: var(--danger);
 }
 
 .judge__btn:disabled {
@@ -99,13 +114,13 @@
   padding: 0.6em 0.8em;
   font-family: var(--font-mono);
   font-size: 0.9rem;
-  color: var(--parchment);
-  background: var(--rack-lift);
+  color: var(--text);
+  background: var(--surface-1);
   border: 1px solid var(--line);
 }
 
 .input::placeholder {
-  color: rgb(255 255 255 / 0.3);
+  color: var(--text-dim);
 }
 
 .dropzone {
@@ -114,8 +129,8 @@
   gap: 0.5rem;
   padding: 2.5rem 1.5rem;
   text-align: center;
-  color: var(--parchment-dim);
-  border: 2px dashed rgb(255 255 255 / 0.2);
+  color: var(--text-dim);
+  border: 2px dashed var(--line-strong);
   transition:
     border-color var(--dur-quick),
     background var(--dur-quick);
@@ -124,9 +139,9 @@
 
 .dropzone:hover,
 .dropzone--over {
-  color: var(--gold);
-  border-color: var(--gold);
-  background: rgb(230 184 79 / 0.07);
+  color: var(--accent-text);
+  border-color: var(--accent-text);
+  background: var(--accent-wash);
 }
 
 .notice {
@@ -134,9 +149,9 @@
   font-size: 0.82rem;
   line-height: 1.5;
   white-space: pre-wrap;
-  color: var(--signal);
-  border-left: 3px solid var(--signal);
-  background: rgb(255 61 61 / 0.08);
+  color: var(--danger);
+  border-left: 3px solid var(--danger);
+  background: var(--danger-wash);
 }
 
 @media (max-width: 900px) {

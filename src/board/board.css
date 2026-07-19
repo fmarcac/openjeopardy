@@ -52,6 +52,21 @@
   background: var(--signal);
 }
 
+/* Simulated players are in the room. Quiet, but never absent. */
+.test-badge {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 50;
+  padding: 0.35em 0.9em;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--gold);
+}
+
 /* On a handset the board is a fallback, not a target: drop the podium row to a
    scroll strip and let the grid shrink rather than clipping it. */
 @media (max-width: 640px) {

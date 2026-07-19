@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A second push to the same branch makes the first run irrelevant.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # The version most people will have, and the current release. The
+        # server uses import attributes and `import.meta.dirname`, so anything
+        # older than 22 is out regardless.
+        node: [22, 24]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      # `npm ci` rather than `install`: the lockfile is the point of running this.
+      - run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      # The socket suite drives real timers and a real HTTP server, so it is the
+      # slow one. Run it with the rest rather than splitting - it is what proves
+      # the wiring, and a green unit run without it means very little.
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npx vite build
+
+  bank:
+    name: question bank
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # The bank is committed content, and a malformed one fails at game time
+      # rather than at build time - by which point somebody is standing in front
+      # of a room. Parse it here instead.
+      # A fixed seed so a failure here means the bank changed, not that the
+      # deal happened to be unlucky.
+      - name: The bank parses and can still deal a board
+        run: npx tsx scripts/generate-game.ts --seed 1 > /dev/null

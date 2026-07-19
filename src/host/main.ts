@@ -23,6 +23,7 @@ import {
   viewSignature,
   type RenderContext,
 } from "../client/surface.js";
+import { startTheme } from "../client/theme.js";
 import type { HostAction } from "../shared/protocol.js";
 import type { ClientView } from "../shared/views.js";
 import { renderPlayers } from "./panes/players.js";
@@ -32,6 +33,9 @@ import { installShortcuts } from "./shortcuts.js";
 import type { Cockpit } from "./ui.js";
 
 const root = document.getElementById("app")!;
+
+// Before the first paint, so the cockpit never flashes the wrong theme.
+startTheme();
 
 /** The last thing that went wrong, shown until the host does anything else. */
 let notice = "";

@@ -31,6 +31,8 @@ export interface PlayerView {
   readonly kind: "phone" | "keyboard";
   readonly key?: string;
   readonly colorIndex: number;
+  /** A simulated player, driven by the server's test mode. */
+  readonly isBot?: boolean;
   readonly hasControl: boolean;
   readonly isAnswering: boolean;
   readonly lockedOut: boolean;
@@ -126,6 +128,10 @@ export interface ClientView {
   readonly bankVerifiedOnly?: boolean;
   readonly roundIndex: number;
   readonly roundCount: number;
+  /** Which category the opening showcase is on, during `categoryReveal`. */
+  readonly categoryRevealIndex: number;
+  /** The room is full of simulated players. Shown so nobody mistakes it for a game. */
+  readonly testMode: boolean;
   readonly players: readonly PlayerView[];
   readonly board: BoardView | null;
   readonly clue: ClueView | null;
@@ -159,6 +165,7 @@ function projectPlayer(
   player: Player,
   deltas: Map<string, number>,
   includePrivate: boolean,
+  isBot: boolean,
 ): PlayerView {
   const base: PlayerView = {
     id: player.id,
@@ -168,6 +175,7 @@ function projectPlayer(
     kind: player.kind,
     ...(player.key ? { key: player.key } : {}),
     colorIndex: player.colorIndex,
+    ...(isBot ? { isBot: true } : {}),
     hasControl: state.controlPlayerId === player.id,
     isAnswering: state.answeringPlayerId === player.id,
     lockedOut: state.lockedOutPlayerIds.includes(player.id),
@@ -354,15 +362,25 @@ function projectMe(state: GameState, playerId: string | null): MeView | null {
   };
 }
 
+/** Everything the projection needs that isn't in the game state itself. */
+export interface ProjectionExtras {
+  /** How much the question bank can still deal. Host only. */
+  readonly bank?: { gamesLeft: number; verifiedOnly: boolean };
+  /** Which players the server is driving itself. */
+  readonly botIds?: ReadonlySet<string>;
+  readonly testMode?: boolean;
+}
+
 export function project(
   state: GameState,
   surface: Surface,
   playerId: string | null,
   joinUrl: string,
-  bank?: { gamesLeft: number; verifiedOnly: boolean },
+  extras: ProjectionExtras = {},
 ): ClientView {
   const deltas = buzzDeltas(state);
   const includePrivate = surface === "host";
+  const { bank, botIds, testMode = false } = extras;
 
   return {
     surface,
@@ -376,8 +394,16 @@ export function project(
       : {}),
     roundIndex: state.roundIndex,
     roundCount: state.game?.rounds.length ?? 0,
+    categoryRevealIndex: state.categoryRevealIndex,
+    testMode,
     players: state.players.map((player) =>
-      projectPlayer(state, player, deltas, includePrivate),
+      projectPlayer(
+        state,
+        player,
+        deltas,
+        includePrivate,
+        botIds?.has(player.id) ?? false,
+      ),
     ),
     board: projectBoard(state, surface),
     clue: projectClue(state, surface),

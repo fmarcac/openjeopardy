@@ -72,10 +72,11 @@ function seated(players: Player[], game = buildGame()): GameState {
   let state = reduce(initialState("TEST"), { type: "loadGame", game });
   for (const p of players)
     state = reduce(state, { type: "addPlayer", player: p });
-  // Walk the intro so we land on a live board.
+  // Walk the opening so we land on a live board. `skipReveal` jumps the
+  // category showcase, which has its own tests below.
   state = reduce(state, { type: "startGame" });
   state = reduce(state, { type: "advanceIntro" });
-  state = reduce(state, { type: "advanceIntro" });
+  state = reduce(state, { type: "skipReveal" });
   return state;
 }
 
@@ -765,5 +766,97 @@ describe("out-of-phase actions", () => {
     );
     expect(state.controlPlayerId).toBeNull();
     expect(state.buzzQueue).toHaveLength(0);
+  });
+});
+
+/**
+ * The opening showcase.
+ *
+ * The show reads the categories out one at a time before anybody picks
+ * anything. This used to be a single `categoryReveal` step that the host
+ * clicked through blind, so the room saw a title card and then a fully formed
+ * board with nothing in between.
+ */
+describe("the category showcase", () => {
+  /** A game state parked on the title card, before the showcase starts. */
+  function opened(): GameState {
+    let state = reduce(initialState("TEST"), {
+      type: "loadGame",
+      game: buildGame(),
+    });
+    state = reduce(state, { type: "addPlayer", player: player("a", 0) });
+    return reduce(state, { type: "startGame" });
+  }
+
+  it("starts on the title card, not the board", () => {
+    expect(opened().phase).toBe("intro");
+  });
+
+  it("moves from the title card to the first category", () => {
+    const state = reduce(opened(), { type: "advanceIntro" });
+    expect(state.phase).toBe("categoryReveal");
+    expect(state.categoryRevealIndex).toBe(0);
+  });
+
+  it("walks one category at a time rather than jumping to the board", () => {
+    let state = reduce(opened(), { type: "advanceIntro" });
+    const categories = state.game!.rounds[0]!.categories.length;
+    expect(categories).toBeGreaterThan(1);
+
+    for (let i = 1; i < categories; i += 1) {
+      state = reduce(state, { type: "advanceIntro" });
+      expect(state.phase, `after ${i} advances`).toBe("categoryReveal");
+      expect(state.categoryRevealIndex).toBe(i);
+    }
+  });
+
+  it("opens the board once the last category has been read", () => {
+    let state = reduce(opened(), { type: "advanceIntro" });
+    const categories = state.game!.rounds[0]!.categories.length;
+    for (let i = 0; i < categories; i += 1)
+      state = reduce(state, { type: "advanceIntro" });
+    expect(state.phase).toBe("board");
+  });
+
+  it("lets the host skip straight to a live board", () => {
+    const state = reduce(opened(), { type: "skipReveal" });
+    expect(state.phase).toBe("board");
+  });
+
+  it("lets the host skip out of a showcase already under way", () => {
+    let state = run(opened(), { type: "advanceIntro" }, { type: "advanceIntro" });
+    expect(state.phase).toBe("categoryReveal");
+    state = reduce(state, { type: "skipReveal" });
+    expect(state.phase).toBe("board");
+  });
+
+  /** Skipping is an opening control, not a way out of a live clue. */
+  it("ignores a skip once the game is under way", () => {
+    const state = seated([player("a", 0)]);
+    expect(reduce(state, { type: "skipReveal" })).toBe(state);
+  });
+
+  /** The second board is as unfamiliar as the first, so it gets its own run. */
+  it("runs the showcase again for the next round, from the top", () => {
+    let state = seated([player("a", 500)]);
+    const round = state.game!.rounds[0]!;
+    for (const category of round.categories)
+      for (const clue of category.clues)
+        state = run(
+          state,
+          { type: "pickClue", clueId: clue.id },
+          { type: "revealAnswer" },
+          { type: "backToBoard" },
+        );
+
+    expect(state.phase).toBe("roundEnd");
+    state = reduce(state, { type: "nextRound" });
+    expect(state.phase).toBe("categoryReveal");
+    expect(state.categoryRevealIndex).toBe(0);
+  });
+
+  it("ignores an advance once the board is live", () => {
+    const state = seated([player("a", 0)]);
+    expect(reduce(state, { type: "advanceIntro" })).toBe(state);
   });
 });

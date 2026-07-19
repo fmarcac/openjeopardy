@@ -73,6 +73,17 @@ export interface GameState {
   readonly roundIndex: number;
   readonly players: readonly Player[];
 
+  /**
+   * How many categories the opening showcase has walked through.
+   *
+   * The show reads the categories out one at a time before a clue is picked,
+   * and doing the same here is what turns the start of a round from "press
+   * Continue twice" into something the room actually watches. It indexes the
+   * *current* category during `categoryReveal`; once it runs past the last one
+   * the phase moves to `board`.
+   */
+  readonly categoryRevealIndex: number;
+
   readonly playedClueIds: readonly string[];
   readonly activeClueId: string | null;
   /** True once the host has opened the buzzers for the clue on screen. */
@@ -118,6 +129,7 @@ export function initialState(roomCode: string): GameState {
     game: null,
     roundIndex: 0,
     players: [],
+    categoryRevealIndex: 0,
     playedClueIds: [],
     activeClueId: null,
     buzzersOpen: false,
@@ -245,6 +257,8 @@ export type Action =
   /** `firstPickerId` is drawn at random by the server - see the reducer. */
   | { type: "startGame"; firstPickerId?: string }
   | { type: "advanceIntro" }
+  /** Jump straight to a live board, skipping the rest of the showcase. */
+  | { type: "skipReveal" }
   | { type: "pickClue"; clueId: string }
   | { type: "submitWager"; playerId: string; amount: number }
   // `at` is the server's clock at dispatch. It's passed in rather than read so
@@ -400,10 +414,28 @@ export function reduce(state: GameState, action: Action): GameState {
       return { ...state, phase: "intro", controlPlayerId: firstPicker };
     }
 
-    case "advanceIntro":
-      if (state.phase === "intro") return { ...state, phase: "categoryReveal" };
-      if (state.phase === "categoryReveal") return { ...state, phase: "board" };
+    case "advanceIntro": {
+      // The opening title gives way to the showcase, which then walks the
+      // categories one at a time before anybody picks anything.
+      if (state.phase === "intro")
+        return { ...state, phase: "categoryReveal", categoryRevealIndex: 0 };
+
+      if (state.phase === "categoryReveal") {
+        const count = currentRound(state)?.categories.length ?? 0;
+        const next = state.categoryRevealIndex + 1;
+        // Past the last category, the board is live.
+        if (next >= count) return { ...state, phase: "board" };
+        return { ...state, categoryRevealIndex: next };
+      }
+
       return state;
+    }
+
+    case "skipReveal":
+      // Everyone has seen this board already - get on with it.
+      if (state.phase !== "intro" && state.phase !== "categoryReveal")
+        return state;
+      return { ...state, phase: "board" };
 
     case "pickClue": {
       if (state.phase !== "board") return state;
@@ -656,6 +688,8 @@ export function reduce(state: GameState, action: Action): GameState {
         ...state,
         ...clueReset(),
         phase: "categoryReveal",
+        // The new board gets its own showcase, same as the first.
+        categoryRevealIndex: 0,
         roundIndex: state.roundIndex + 1,
         playedClueIds: [],
         wagers: {},

@@ -117,7 +117,7 @@ async function setUpGame(): Promise<{
   await settle();
   host.send({ type: "host", action: { type: "startGame" } });
   host.send({ type: "host", action: { type: "advanceIntro" } });
-  host.send({ type: "host", action: { type: "advanceIntro" } });
+  host.send({ type: "host", action: { type: "skipReveal" } });
   await settle();
 
   return { board, host, phone };
@@ -351,4 +351,154 @@ describe("a phone dropping out", () => {
     expect(seat?.score).toBe(200);
     expect(seat?.connected).toBe(false);
   });
+});
+
+describe("the category showcase", () => {
+  it("walks the categories one at a time before opening the board", async () => {
+    const host = new TestClient();
+    const board = new TestClient();
+    await Promise.all([host.open(), board.open()]);
+    host.send({ type: "hello", surface: "host" });
+    board.send({ type: "hello", surface: "board" });
+    await settle();
+
+    host.send({
+      type: "host",
+      action: { type: "loadGame", file: demoGame as never },
+    });
+    await settle();
+    host.send({ type: "host", action: { type: "startGame" } });
+    await settle();
+    expect(host.view.phase).toBe("intro");
+
+    host.send({ type: "host", action: { type: "advanceIntro" } });
+    await settle();
+    expect(host.view.phase).toBe("categoryReveal");
+    expect(host.view.categoryRevealIndex).toBe(0);
+
+    // The board is shown the same position, so it can light the right column.
+    expect(board.view.categoryRevealIndex).toBe(0);
+
+    const categories = host.view.board?.categories.length ?? 0;
+    expect(categories).toBe(6);
+
+    for (let i = 1; i < categories; i += 1) {
+      host.send({ type: "host", action: { type: "advanceIntro" } });
+      await settle();
+      expect(host.view.phase, `after ${i} advances`).toBe("categoryReveal");
+      expect(host.view.categoryRevealIndex).toBe(i);
+    }
+
+    host.send({ type: "host", action: { type: "advanceIntro" } });
+    await settle();
+    expect(host.view.phase).toBe("board");
+  });
+
+  it("lets the host skip the showcase entirely", async () => {
+    const host = new TestClient();
+    await host.open();
+    host.send({ type: "hello", surface: "host" });
+    await settle();
+    host.send({
+      type: "host",
+      action: { type: "loadGame", file: demoGame as never },
+    });
+    await settle();
+    host.send({ type: "host", action: { type: "startGame" } });
+    host.send({ type: "host", action: { type: "skipReveal" } });
+    await settle();
+
+    expect(host.view.phase).toBe("board");
+  });
+});
+
+describe("test mode", () => {
+  async function startTestMode(): Promise<{
+    host: TestClient;
+    board: TestClient;
+  }> {
+    const host = new TestClient();
+    const board = new TestClient();
+    await Promise.all([host.open(), board.open()]);
+    host.send({ type: "hello", surface: "host" });
+    board.send({ type: "hello", surface: "board" });
+    await settle();
+
+    host.send({
+      type: "host",
+      action: { type: "startTestMode", players: 4 },
+    });
+    await settle();
+    return { host, board };
+  }
+
+  it("fills the room with simulated players and the demo board", async () => {
+    const { host } = await startTestMode();
+    expect(host.view.testMode).toBe(true);
+    expect(host.view.players).toHaveLength(4);
+    expect(host.view.hasGame).toBe(true);
+    expect(host.view.players.every((player) => player.isBot)).toBe(true);
+  });
+
+  /** Everyone can see it is a test - a bot room must never look like a game. */
+  it("tells the board it is a test", async () => {
+    const { board } = await startTestMode();
+    expect(board.view.testMode).toBe(true);
+  });
+
+  it("takes the bots back out again", async () => {
+    const { host } = await startTestMode();
+    host.send({ type: "host", action: { type: "stopTestMode" } });
+    await settle();
+
+    expect(host.view.testMode).toBe(false);
+    expect(host.view.players).toHaveLength(0);
+  });
+
+  /**
+   * The point of the whole feature: a host alone can get to a resolved clue.
+   * The bots go through the same buzz arbitration a phone does, so this also
+   * proves the race still works end to end.
+   */
+  it("lets a host alone run a clue from pick to ruling", async () => {
+    const { host } = await startTestMode();
+    host.send({ type: "host", action: { type: "startGame" } });
+    host.send({ type: "host", action: { type: "skipReveal" } });
+    await settle();
+    expect(host.view.phase).toBe("board");
+
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c0q0" } });
+    openBuzzers(host);
+    // Long enough for the slowest bot reaction plus the grace window.
+    await settle(1_600);
+
+    const answering = host.view.players.find((player) => player.isAnswering);
+    expect(answering, "no simulated player rang in").toBeDefined();
+
+    host.send({ type: "host", action: { type: "judge", correct: true } });
+    await settle();
+
+    const scored = host.view.players.find(
+      (player) => player.id === answering?.id,
+    );
+    expect(scored?.score).toBe(200);
+    expect(host.view.phase).toBe("clueResolved");
+  }, 15_000);
+
+  it("wagers on a Daily Double without a human touching a phone", async () => {
+    const { host } = await startTestMode();
+    host.send({ type: "host", action: { type: "startGame" } });
+    host.send({ type: "host", action: { type: "skipReveal" } });
+    await settle();
+
+    // r0c2q4 is the demo's first-round Daily Double.
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c2q4" } });
+    await settle();
+    expect(host.view.phase).toBe("dailyDoubleWager");
+
+    await settle(2_500);
+    expect(host.view.phase).toBe("clue");
+    const wagered = host.view.players.find((player) => player.hasWagered);
+    expect(wagered, "no simulated wager arrived").toBeDefined();
+  }, 15_000);
 });

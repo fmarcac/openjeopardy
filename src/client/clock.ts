@@ -52,7 +52,13 @@ export class Countdown {
     return Math.max(0, (deadline - this.serverNow()) / 1000);
   }
 
-  /** 0 → 1 across a window, for driving a bar or a ring. */
+  /**
+   * How much of a window is *left*, 1 → 0, for driving a bar that drains.
+   *
+   * Note the direction: this counts down, not up. Every caller feeds it
+   * straight into `scaleX()` on a fill element, so a bar shrinks toward the
+   * deadline rather than growing toward it.
+   */
   progress(deadline: number | null, windowMs: number): number {
     if (deadline === null || windowMs <= 0) return 0;
     const left = (deadline - this.serverNow()) / windowMs;

@@ -1,65 +1,84 @@
 /**
- * The design system - values only. Anything that draws lives elsewhere.
+ * The design system.
  *
- * Direction: "faithful but elevated". The palette and the hard offset shadow
- * are the broadcast's; the type system and the material treatment are not.
+ * Two layers, and the split between them is the whole idea:
+ *
+ *   BRAND    the show's own colours - broadcast blue, gold, the podium palette.
+ *            Constant. These are what make a blue rectangle with a number on it
+ *            read instantly as this programme, and they do not have a light
+ *            variant any more than a television set does.
+ *
+ *   SEMANTIC what a surface is *made of* - page, raised panel, text, hairline.
+ *            These flip with the theme.
+ *
+ * The rule for anything in between: **a colour that carries meaning does not
+ * flip; chrome does.** The buzzer going gold, a score going red, a ruling going
+ * green - those are signals read in peripheral vision from across a room, and
+ * they must look the same in both themes. The rack behind them is chrome.
+ *
+ * Theme is applied by `src/client/theme.ts`, which resolves the "system"
+ * preference in JS and stamps `data-theme` on <html>. That keeps this file to
+ * two flat blocks with no duplicated media query. With JS off, the dark
+ * defaults on `:root` still apply.
  *
  * Type has four jobs, and a different face for each:
  *   Big Shoulders Display - the board. Ultra-compressed grotesque, the closest
- *     free relative of the show's Swiss 911. Categories and values share it, as
- *     the modern broadcast does, so the board reads as one built object.
+ *     free relative of the show's Swiss 911.
  *   Bitter - clue text only. A warm slab, for the one place on screen where
  *     someone actually has to *read* under time pressure.
  *   IBM Plex Mono - the host cockpit. The cockpit is broadcast equipment, not a
- *     TV screen: timers, buzz deltas, and scores are telemetry, so they're set
- *     like telemetry.
+ *     TV screen: timers, buzz deltas and scores are telemetry.
  *   Caveat - Final Jeopardy! responses, which contestants write by hand.
  */
 
 :root {
-  /* --- Color ------------------------------------------------------------- */
-  /* Blue-shifted near-black: the gap between tiles on the set is not neutral. */
-  --ink: #04061f;
-  --ink-lift: #0a0e30;
-  /* The cockpit sits a shade off the board's black - it is equipment, not set. */
-  --rack: #070a1c;
-  --rack-lift: #10143a;
-  --rack-raised: #141a45;
-  --rack-hover: #1d2668;
+  /* === BRAND - constant across themes ===================================== */
 
   /* Broadcast blue is #060CE9, which vibrates on a modern wide-gamut panel.
      Each tile carries a slight vertical gradient the way a backlit one does. */
   --board-top: #0d18d4;
   --board-bottom: #060cb8;
   --board-flat: #0a12c6;
+  --board-head: #101cd8;
+  --board-head-deep: #0a12b4;
+  --board-spent-top: #060a5c;
+  --board-spent-bottom: #04073f;
+  /* The lit blue chip: a podium front, a category button in the cockpit. */
+  --board-chip: #131a8f;
+
+  /* The count-in amber. Deeper than gold on purpose - the phone must not read
+     as "buzz now" while it is still counting down to it. */
+  --amber: #c98b1e;
 
   --gold: #e6b84f;
   --gold-bright: #ffd977;
   /* The shadow under gold text - a darker gold, never a neutral grey. */
   --gold-shadow: #6b4a12;
 
-  /* Clue text on air is a warm off-white, not #fff. */
+  /* Blue-shifted near-black: the gap between tiles on the set is not neutral. */
+  --ink: #04061f;
+  --ink-lift: #0a0e30;
+  /* Clue text on air is a warm off-white, not #fff. The board uses this pair
+     directly rather than the semantic text tokens: it is always dark. */
   --parchment: #f2ecdd;
   --parchment-dim: #a9a496;
 
+  /* Signal colours. Meaning-bearing, so constant - see the note above. */
   --signal: #ff3d3d;
   --signal-dim: #7a1a1a;
   --go: #3ddc84;
 
-  /* Hairlines and washes, so the same translucent white isn't retyped everywhere. */
-  --line: rgb(255 255 255 / 0.16);
-  --line-faint: rgb(255 255 255 / 0.07);
+  /* Podium palette, assigned by join order. Distinct at a glance from across a
+     room, and legible on both a dark and a light rack. */
+  --player-0: #d99b00;
+  --player-1: #2a9fd6;
+  --player-2: #e0559b;
+  --player-3: #3fae52;
+  --player-4: #e2701f;
+  --player-5: #8b5cf6;
 
-  /* --- Podium palette ---------------------------------------------------- */
-  /* Assigned by join order. Distinct at a glance from across a room. */
-  --player-0: #ffd977;
-  --player-1: #6fd3ff;
-  --player-2: #ff9ecb;
-  --player-3: #9dff8f;
-  --player-4: #ffab6f;
-  --player-5: #c9a6ff;
+  /* === TYPE ============================================================== */
 
-  /* --- Type -------------------------------------------------------------- */
   --font-board:
     "Big Shoulders Display", "Haettenschweiler", "Arial Narrow", sans-serif;
   --font-clue: "Bitter", Georgia, serif;
@@ -72,23 +91,126 @@
   --size-clue: clamp(1.5rem, 3.4vw, 4rem);
   --size-title: clamp(2.5rem, 7vw, 9rem);
 
-  /* --- Space ------------------------------------------------------------- */
+  /* === SPACE & MOTION ==================================================== */
+
   --gap: clamp(4px, 0.5vw, 9px);
   --pad: clamp(0.75rem, 1.5vw, 1.75rem);
   /* The smallest thing a thumb should ever have to hit. */
   --touch: 44px;
 
-  /* --- Motion ------------------------------------------------------------ */
   /* Overshoots slightly: set pieces have mass and settle. */
   --ease-settle: cubic-bezier(0.2, 0.9, 0.25, 1.06);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --dur-flip: 460ms;
   --dur-quick: 180ms;
 
-  /* --- Signature shadow --------------------------------------------------- */
-  /* The hard offset drop shadow is most of why a blue rectangle with a number
-     on it reads instantly as this show. Nothing about it is soft. */
+  /* The hard offset drop shadow is most of why the board reads as this show.
+     Nothing about it is soft. */
   --shadow-hard:
     0.055em 0.055em 0 var(--gold-shadow), 0.11em 0.11em 0 rgb(0 0 0 / 0.55);
   --shadow-hard-white: 0.04em 0.05em 0 rgb(0 0 0 / 0.75);
+
+  /* === SEMANTIC - dark, the default ====================================== */
+
+  color-scheme: dark;
+
+  /* The rack: the equipment the cockpit and the phone chrome are built from. */
+  --bg: #070a1c;
+  --surface-1: #10143a;
+  --surface-2: #141a45;
+  --surface-3: #1d2668;
+  --surface-sunk: #0d1130;
+
+  --text: #f2ecdd;
+  --text-dim: #a9a496;
+  /* What sits on top of --gold / --go / --signal fills. */
+  --text-on-accent: #04061f;
+
+  --line: rgb(255 255 255 / 0.16);
+  --line-faint: rgb(255 255 255 / 0.07);
+  --line-strong: rgb(255 255 255 / 0.24);
+
+  /* Gold as *text* needs more lift than gold as a fill. */
+  --accent: var(--gold);
+  --accent-text: var(--gold);
+  --accent-bright: var(--gold-bright);
+  --accent-wash: rgb(230 184 79 / 0.09);
+
+  --danger: var(--signal);
+  --danger-wash: rgb(255 61 61 / 0.08);
+  --ok: var(--go);
+  --ok-wash: rgb(61 220 132 / 0.1);
+
+  /* The buzzer's eight states. Only the inert ones flip; the signals do not. */
+  --buzz-standby-bg: #0d1130;
+  --buzz-standby-fg: rgb(255 255 255 / 0.25);
+  --buzz-ready-bg: #16205e;
+  --buzz-ready-fg: rgb(255 255 255 / 0.55);
+  --buzz-sent-bg: #26307f;
+  --buzz-sent-fg: #f2ecdd;
+  --buzz-beaten-bg: #1b2044;
+  --buzz-beaten-fg: rgb(255 255 255 / 0.75);
+}
+
+/*
+ * Light.
+ *
+ * The cockpit becomes paper on a desk rather than a rack in the dark: warm
+ * off-white, ink-blue text, and gold pulled down to #8a6410 so it still passes
+ * as text rather than as a highlighter. Every signal colour is untouched.
+ */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #f4f1ea;
+  --surface-1: #e7e2d6;
+  --surface-2: #ddd7c8;
+  --surface-3: #cec7b4;
+  --surface-sunk: #ebe6da;
+
+  --text: #14173a;
+  --text-dim: #5d5a4f;
+  --text-on-accent: #04061f;
+
+  --line: rgb(20 23 58 / 0.18);
+  --line-faint: rgb(20 23 58 / 0.09);
+  --line-strong: rgb(20 23 58 / 0.3);
+
+  /* The fill stays broadcast gold; the *text* darkens to stay readable on
+     paper. Both are needed - one for buttons, one for labels. */
+  --accent: var(--gold);
+  --accent-text: #8a6410;
+  --accent-bright: #f0c65e;
+  --accent-wash: rgb(230 184 79 / 0.22);
+
+  --danger: #c81f1f;
+  --danger-wash: rgb(200 31 31 / 0.1);
+  --ok: #17864a;
+  --ok-wash: rgb(23 134 74 / 0.12);
+
+  --buzz-standby-bg: #ded8ca;
+  --buzz-standby-fg: rgb(20 23 58 / 0.4);
+  --buzz-ready-bg: #b9c6ea;
+  --buzz-ready-fg: rgb(20 23 58 / 0.65);
+  --buzz-sent-bg: #7d92d4;
+  --buzz-sent-fg: #0b1030;
+  --buzz-beaten-bg: #cbc5b6;
+  --buzz-beaten-fg: rgb(20 23 58 / 0.7);
+
+  /* On paper the hard black offset is too heavy; keep the gold, drop the soot. */
+  --shadow-hard: 0.05em 0.05em 0 rgb(20 23 58 / 0.28);
+  --shadow-hard-white: 0.04em 0.05em 0 rgb(20 23 58 / 0.3);
+}
+
+/*
+ * The board is a television and is always dark, whatever the host's laptop is
+ * set to. It pins the attribute itself (see `src/board/main.ts`), but this
+ * belt-and-braces block means a light preference can never bleed onto the set.
+ */
+.board-body {
+  color-scheme: dark;
+  --bg: #070a1c;
+  --text: #f2ecdd;
+  --text-dim: #a9a496;
+  --accent-text: var(--gold);
 }

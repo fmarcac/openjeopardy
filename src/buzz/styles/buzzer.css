@@ -74,20 +74,20 @@
 
 /* Nothing to do. */
 .buzzer--standby {
-  color: rgb(255 255 255 / 0.25);
-  background-color: #0d1130;
+  color: var(--buzz-standby-fg);
+  background-color: var(--buzz-standby-bg);
 }
 
 /* A clue is live. Awake, but not yours yet. */
 .buzzer--ready {
-  color: rgb(255 255 255 / 0.55);
-  background-color: #16205e;
+  color: var(--buzz-ready-fg);
+  background-color: var(--buzz-ready-bg);
 }
 
 /* Counting down. The number is the whole screen. */
 .buzzer--arming {
-  color: var(--ink);
-  background-color: #c98b1e;
+  color: var(--text-on-accent);
+  background-color: var(--amber);
 }
 
 .buzzer--arming .buzzer__label {
@@ -117,18 +117,18 @@
  * eyes are on the television sees it happen at the edge of vision.
  */
 .buzzer--open {
-  color: var(--ink);
-  background-color: var(--gold-bright);
+  color: var(--text-on-accent);
+  background-color: var(--accent-text);
   animation: go 620ms ease-out both;
 }
 
 @keyframes go {
   0% {
-    background-color: var(--parchment);
+    background-color: var(--text);
     transform: scale(1.04);
   }
   100% {
-    background-color: var(--gold-bright);
+    background-color: var(--accent-text);
     transform: none;
   }
 }
@@ -138,7 +138,7 @@
 }
 
 .buzzer--open:active {
-  background-color: var(--parchment);
+  background-color: var(--text);
 }
 
 .buzzer--open .buzzer__meter {
@@ -147,14 +147,14 @@
 
 /* Sent, waiting on the photo finish. */
 .buzzer--sent {
-  color: var(--parchment);
-  background-color: #26307f;
+  color: var(--buzz-sent-fg);
+  background-color: var(--buzz-sent-bg);
 }
 
 /* You got in. */
 .buzzer--won {
-  color: var(--ink);
-  background-color: var(--go);
+  color: var(--text-on-accent);
+  background-color: var(--ok);
 }
 
 .buzzer--won .buzzer__meter {
@@ -164,13 +164,13 @@
 /* Somebody else got in. Their name fills the screen - no ambiguity about why
    the button stopped working. */
 .buzzer--beaten {
-  color: rgb(255 255 255 / 0.75);
-  background-color: #1b2044;
+  color: var(--buzz-beaten-fg);
+  background-color: var(--buzz-beaten-bg);
 }
 
 .buzzer--beaten .buzzer__label {
   font-size: clamp(2.5rem, 13vmin, 6rem);
-  color: var(--parchment);
+  color: var(--text);
 }
 
 /*
@@ -199,8 +199,8 @@
 
 /* Out of this clue. */
 .buzzer--locked {
-  color: var(--parchment);
-  background-color: #7a1a1a;
+  color: var(--text);
+  background-color: var(--signal-dim);
   animation: shake 320ms var(--ease-out);
 }
 

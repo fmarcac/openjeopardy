@@ -22,6 +22,7 @@ import QRCode from "qrcode";
 
 import { audio } from "../audio/cues.js";
 import { h } from "../client/dom.js";
+import { applyTheme } from "../client/theme.js";
 import {
   mountSurface,
   viewSignature,
@@ -31,11 +32,19 @@ import type { GameEvent } from "../shared/protocol.js";
 import type { ClientView } from "../shared/views.js";
 import { renderClue, renderDailyDouble } from "./scenes/clue.js";
 import { renderFinal } from "./scenes/final.js";
-import { renderGrid, renderOnTheClock } from "./scenes/grid.js";
+import {
+  renderGrid,
+  renderOnTheClock,
+  renderShowcase,
+  type Showcase,
+} from "./scenes/grid.js";
 import { renderIntro, renderLobby, renderRoundCard } from "./scenes/lobby.js";
 import { renderPodiums, renderWinner } from "./scenes/podiums.js";
 
 const root = document.getElementById("app")!;
+
+// The board is a television. It is dark whatever the host's laptop is set to.
+applyTheme("dark");
 
 let qrDataUrl = "";
 let offline = false;
@@ -63,11 +72,11 @@ const CUES: Record<GameEvent["kind"], () => void> = {
 };
 
 /** The board, the players, and whoever has the board - under every screen. */
-function shell(view: ClientView, revealing = false): DocumentFragment {
+function shell(view: ClientView, showcase?: Showcase): DocumentFragment {
   const fragment = document.createDocumentFragment();
   fragment.append(
-    renderGrid(view, revealing),
-    renderOnTheClock(view),
+    renderGrid(view, showcase),
+    showcase ? renderShowcase(view) : renderOnTheClock(view),
     renderPodiums(view),
   );
   return fragment;
@@ -78,6 +87,9 @@ function render(view: ClientView, context: RenderContext): Node {
 
   if (offline)
     frame.append(h("div", { class: "offline", text: "Reconnecting…" }));
+  // So a room full of bots is never mistaken for a room full of people.
+  if (view.testMode)
+    frame.append(h("div", { class: "test-badge", text: "Test mode" }));
 
   switch (view.phase) {
     case "lobby":
@@ -101,7 +113,7 @@ function render(view: ClientView, context: RenderContext): Node {
       );
       break;
     case "categoryReveal":
-      frame.append(shell(view, true));
+      frame.append(shell(view, { index: view.categoryRevealIndex }));
       break;
     case "dailyDoubleWager":
       frame.append(shell(view), renderDailyDouble(view));

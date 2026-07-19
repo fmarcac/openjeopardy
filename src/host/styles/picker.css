@@ -27,8 +27,8 @@
   text-align: center;
   text-transform: uppercase;
   text-wrap: balance;
-  color: var(--parchment);
-  background: #131a8f;
+  color: var(--text);
+  background: var(--board-chip);
   border-radius: 1px;
   overflow: hidden;
 }
@@ -39,7 +39,7 @@
   font-weight: 800;
   font-size: 1.35rem;
   line-height: 1;
-  color: var(--gold);
+  color: var(--accent-text);
   background: var(--board-flat);
   border: none;
   border-radius: 1px;
@@ -50,13 +50,13 @@
 }
 
 .picker__cell:hover:not(:disabled) {
-  color: var(--ink);
-  background-color: var(--gold);
+  color: var(--text-on-accent);
+  background-color: var(--accent-text);
 }
 
 .picker__cell:disabled {
   color: transparent;
-  background-color: #0d1130;
+  background-color: var(--surface-sunk);
   cursor: default;
 }
 
@@ -64,13 +64,13 @@
    is coming to work the room, and nobody else can see it. */
 .picker__cell--dd:not(:disabled)::after {
   content: " ★";
-  color: var(--gold-bright);
+  color: var(--accent-text);
   font-size: 0.7em;
   vertical-align: super;
 }
 
 .picker__cell--dd:not(:disabled):hover::after {
-  color: var(--ink);
+  color: var(--text-on-accent);
 }
 
 @media (max-width: 900px) {

@@ -117,9 +117,10 @@ function renderKeyboardPlayerForm(act: Cockpit["act"]): HTMLElement {
 }
 
 export function renderSetup(
-  { view, act }: Cockpit,
+  cockpit: Cockpit,
   onFile: (file: File) => void,
 ): HTMLElement {
+  const { view, act } = cockpit;
   return h(
     "div",
     { class: "setup" },
@@ -160,5 +161,51 @@ export function renderSetup(
     hint(
       "Players on phones join by scanning the QR on the board. Anyone sitting at the board machine can have a key instead - both kinds play in the same game.",
     ),
+    ...renderTestMode(cockpit),
   );
+}
+
+/**
+ * Test mode.
+ *
+ * Four simulated players and the demo board, so the whole game can be walked
+ * through alone: the buzz race and its photo finish, a Daily Double wager,
+ * Final Jeopardy!, the podium. The bots do only what a player does - they ring
+ * in, wager, and write a Final response. Judging and picking stay the host's,
+ * because the host screen is the thing being exercised.
+ */
+export function renderTestMode({ view, act }: Cockpit): HTMLElement[] {
+  if (view.testMode) {
+    return [
+      eyebrow("Test mode"),
+      hint(
+        `${view.players.filter((player) => player.isBot).length} simulated players are in the room. They buzz, wager and answer on their own - you still rule and pick.`,
+      ),
+      actions(
+        button({
+          text: "Start the game",
+          primary: true,
+          disabled: view.players.length === 0,
+          onClick: () => act({ type: "startGame" }),
+        }),
+        button({
+          text: "End test mode",
+          onClick: () => act({ type: "stopTestMode" }),
+        }),
+      ),
+    ];
+  }
+
+  return [
+    eyebrow("Test mode"),
+    hint(
+      "Fill the room with simulated players and the demo board, to try the whole game out on your own.",
+    ),
+    actions(
+      button({
+        text: "Start test mode",
+        onClick: () => act({ type: "startTestMode", players: 4 }),
+      }),
+    ),
+  ];
 }

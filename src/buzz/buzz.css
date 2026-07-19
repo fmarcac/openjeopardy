@@ -63,12 +63,12 @@
   font-family: var(--font-board);
   font-weight: 800;
   font-size: 1.8rem;
-  color: var(--gold);
+  color: var(--accent-text);
   font-variant-numeric: tabular-nums;
 }
 
 .buzz-head__score--negative {
-  color: var(--signal);
+  color: var(--danger);
 }
 
 /* --- Join ----------------------------------------------------------------- */
@@ -88,7 +88,7 @@
   font-size: clamp(2.5rem, 14vmin, 3.5rem);
   line-height: 0.85;
   text-transform: uppercase;
-  color: var(--gold);
+  color: var(--accent-text);
   text-shadow: var(--shadow-hard);
   transform: skewX(-8deg);
 }
@@ -99,11 +99,11 @@
   letter-spacing: 0.16em;
   text-transform: uppercase;
   text-align: center;
-  color: var(--parchment-dim);
+  color: var(--text-dim);
 }
 
 .status--offline {
-  color: var(--signal);
+  color: var(--danger);
 }
 
 /* Sideways, the header and the status line are wasted height - the button is

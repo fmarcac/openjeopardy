@@ -145,7 +145,7 @@ export class Connection {
 
   private get storedPlayerId(): string | null {
     try {
-      return localStorage.getItem("jeopenardy:playerId");
+      return localStorage.getItem("openjeopardy:playerId");
     } catch {
       return null;
     }
@@ -153,8 +153,8 @@ export class Connection {
 
   private set storedPlayerId(id: string | null) {
     try {
-      if (id) localStorage.setItem("jeopenardy:playerId", id);
-      else localStorage.removeItem("jeopenardy:playerId");
+      if (id) localStorage.setItem("openjeopardy:playerId", id);
+      else localStorage.removeItem("openjeopardy:playerId");
     } catch {
       /* private browsing - the seat just won't survive a refresh */
     }

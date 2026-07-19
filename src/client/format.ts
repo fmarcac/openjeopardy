@@ -6,9 +6,21 @@ export function money(amount: number): string {
   return `${sign}$${Math.abs(amount).toLocaleString("en-US")}`;
 }
 
-/** Podium colors come from the token palette, indexed by join order. */
+const PALETTE_SIZE = 6;
+
+/**
+ * Podium colors come from the token palette, indexed by join order.
+ *
+ * The modulo is written the long way because JavaScript's `%` keeps the sign:
+ * `-1 % 6` is `-1`, which would ask CSS for `var(--player--1)`. That token does
+ * not exist, so it would fall back to gold and every such player would quietly
+ * lose their colour - the same silent-fallback failure the custom property bug
+ * caused. Nothing should hand this a negative index, but the cost of being sure
+ * is one extra operation.
+ */
 export function playerColor(colorIndex: number): string {
-  return `var(--player-${colorIndex % 6})`;
+  const index = ((Math.trunc(colorIndex) % PALETTE_SIZE) + PALETTE_SIZE) % PALETTE_SIZE;
+  return `var(--player-${index})`;
 }
 
 /**
@@ -23,7 +35,14 @@ export function playerTint(colorIndex: number): Record<string, string> {
   return { "--player-color": playerColor(colorIndex) };
 }
 
-/** `+0.31s` - how far behind the winner somebody rang in. */
+/**
+ * `+0.31s` - how far behind the winner somebody rang in.
+ *
+ * The sign is derived rather than hardcoded. Deltas are measured from the
+ * winner and so should never be negative, but a clock-offset correction that
+ * made one slightly negative would otherwise render as `+-0.31s`.
+ */
 export function buzzDelta(deltaMs: number): string {
-  return `+${(deltaMs / 1000).toFixed(2)}s`;
+  const seconds = deltaMs / 1000;
+  return `${seconds < 0 ? "" : "+"}${seconds.toFixed(2)}s`;
 }

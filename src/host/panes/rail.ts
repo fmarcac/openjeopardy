@@ -6,6 +6,12 @@
  */
 
 import { h } from "../../client/dom.js";
+import {
+  nextPreference,
+  readPreference,
+  setPreference,
+  THEME_LABEL,
+} from "../../client/theme.js";
 import type { ClientView } from "../../shared/views.js";
 import { eyebrow, hint } from "../ui.js";
 
@@ -37,6 +43,30 @@ function renderMinimap(view: ClientView): HTMLElement {
   return map;
 }
 
+/**
+ * Auto → Light → Dark, and back. The label reports the *preference*, not the
+ * resolved theme, so "Auto" stays honest when the laptop flips at sunset.
+ *
+ * It relabels itself in place rather than asking for a re-render: this button
+ * lives in the rail beside the room code, and a rebuild would blink the whole
+ * pane every time somebody tries a theme on.
+ */
+function renderThemeToggle(): HTMLElement {
+  const button = h("button", {
+    class: "btn btn--quiet",
+    text: THEME_LABEL[readPreference()],
+    title: "Light, dark, or follow the system",
+  });
+
+  button.addEventListener("click", () => {
+    const preference = nextPreference(readPreference());
+    setPreference(preference);
+    button.textContent = THEME_LABEL[preference];
+  });
+
+  return button;
+}
+
 export function renderRail(view: ClientView): HTMLElement {
   const pane = h("div", { class: "pane" });
 
@@ -52,6 +82,8 @@ export function renderRail(view: ClientView): HTMLElement {
     eyebrow("Room"),
     h("div", { class: "room-code", text: view.roomCode }),
     hint(view.joinUrl),
+    eyebrow("Theme"),
+    renderThemeToggle(),
   );
 
   return pane;

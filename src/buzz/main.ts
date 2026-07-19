@@ -22,6 +22,7 @@ import "./buzz.css";
 import { audio } from "../audio/cues.js";
 import { h } from "../client/dom.js";
 import { mountSurface, type RenderContext } from "../client/surface.js";
+import { startTheme } from "../client/theme.js";
 import type { ClientView } from "../shared/views.js";
 import { nudgeTooEarly, renderBuzzer } from "./buzzer.js";
 import { currentMode, currentPanel, waitingMessage } from "./modes.js";
@@ -35,6 +36,10 @@ import {
 } from "./panels.js";
 
 const root = document.getElementById("app")!;
+
+// The phone has no theme control of its own - it follows whatever the handset
+// is set to, which at a party is usually the right answer already.
+startTheme();
 
 /** Set the instant we send a buzz, so the button reacts before the server replies. */
 let buzzSentForClue: string | null = null;

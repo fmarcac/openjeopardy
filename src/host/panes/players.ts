@@ -39,6 +39,8 @@ function renderTags(player: PlayerView): HTMLElement {
             : "away",
     }),
   );
+  if (player.isBot)
+    meta.append(h("span", { class: "tag tag--bot", text: "sim" }));
   if (player.hasControl)
     meta.append(h("span", { class: "tag tag--control", text: "board" }));
   if (player.lockedOut)

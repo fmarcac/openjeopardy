@@ -39,7 +39,12 @@ export type HostAction =
   | { type: "adjustScore"; playerId: string; delta: number }
   | { type: "startGame" }
   | { type: "advanceIntro" }
+  /** Jump straight to a live board, skipping the rest of the category showcase. */
+  | { type: "skipReveal" }
   | { type: "pickClue"; clueId: string }
+  /** Fill the room with simulated players and deal the demo game. */
+  | { type: "startTestMode"; players?: number }
+  | { type: "stopTestMode" }
   | { type: "openBuzzers" }
   /** Cut the count-in short and go live now. */
   | { type: "openBuzzersNow" }

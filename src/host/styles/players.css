@@ -32,7 +32,7 @@
   font-size: 1.15rem;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--player-color, var(--parchment));
+  color: var(--player-color, var(--text));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -43,11 +43,11 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: right;
-  color: var(--parchment);
+  color: var(--text);
 }
 
 .player-row__score--negative {
-  color: var(--signal);
+  color: var(--danger);
 }
 
 .player-row__meta {
@@ -58,13 +58,13 @@
   gap: 0.35rem;
   margin-top: 0.4rem;
   font-size: 0.7rem;
-  color: var(--parchment-dim);
+  color: var(--text-dim);
 }
 
 /* Whoever is on the hook gets the rail's only lit edge. */
 .player-row--answering {
   border-left-color: var(--player-color, var(--gold));
-  background-color: rgb(255 255 255 / 0.04);
+  background-color: var(--accent-wash);
 }
 
 .player-row--away {
@@ -82,15 +82,21 @@
 }
 
 .tag--live {
-  color: var(--go);
+  color: var(--ok);
 }
 
 .tag--off {
-  color: var(--signal);
+  color: var(--danger);
 }
 
 .tag--control {
-  color: var(--gold);
+  color: var(--accent-text);
+}
+
+/* A simulated player. Marked so a test room can never be mistaken for a game. */
+.tag--bot {
+  color: var(--text-dim);
+  border-style: dashed;
 }
 
 /* Score corrections. Pushed to the right so they are never adjacent to the
@@ -107,8 +113,8 @@
   font-family: var(--font-mono);
   font-size: 0.85rem;
   line-height: 1;
-  color: var(--parchment-dim);
-  background: var(--rack-lift);
+  color: var(--text-dim);
+  background: var(--surface-1);
   border: 1px solid var(--line);
   border-radius: 1px;
   transition:
@@ -117,11 +123,11 @@
 }
 
 .nudge:hover {
-  color: var(--parchment);
-  background: var(--rack-hover);
+  color: var(--text);
+  background: var(--surface-3);
 }
 
 .nudge--danger:hover {
-  color: var(--ink);
-  background: var(--signal);
+  color: var(--text-on-accent);
+  background: var(--danger);
 }

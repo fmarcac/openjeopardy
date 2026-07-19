@@ -17,6 +17,7 @@ import {
   reloadBank,
 } from "./bank-store.js";
 import { makePlayerId, makeRoomCode } from "./ids.js";
+import { Simulation, type SimulationRoom } from "./simulation.js";
 import {
   initialState,
   reduce,
@@ -25,6 +26,7 @@ import {
   type Player,
 } from "../src/shared/rules.js";
 import { project } from "../src/shared/views.js";
+import demoGame from "../games/demo.json" with { type: "json" };
 import {
   ANSWER_WINDOW_MS,
   BUZZ_ARM_MS,
@@ -66,8 +68,34 @@ export class Room {
     categoryIds: readonly string[];
     clueIds: readonly string[];
   } | null = null;
+  /** Non-null while test mode is running. See `server/simulation.ts`. */
+  private simulation: Simulation | null = null;
 
   constructor(private joinUrl: string) {}
+
+  /**
+   * The handful of things the simulation may do to the room. Deliberately the
+   * same doors a phone comes through, so a bot buzz is arbitrated exactly like
+   * a real one rather than being waved into the reducer.
+   */
+  private simulationRoom(): SimulationRoom {
+    const room = this;
+    return {
+      // A getter, not a snapshot: a bot that wakes up 800ms later must decide
+      // against the room as it is by then, not as it was when it went to sleep.
+      get state() {
+        return room.state;
+      },
+      addBot: (name) => this.addPhonePlayer(name),
+      removePlayer: (playerId) =>
+        this.dispatch({ type: "removePlayer", playerId }),
+      buzz: (playerId, pressedAt) => this.registerBuzz(playerId, pressedAt),
+      wager: (playerId, amount) =>
+        this.dispatch({ type: "submitWager", playerId, amount }),
+      finalResponse: (playerId, response) =>
+        this.dispatch({ type: "submitFinalResponse", playerId, response }),
+    };
+  }
 
   setJoinUrl(url: string): void {
     this.joinUrl = url;
@@ -354,6 +382,31 @@ export class Room {
         return;
       }
 
+      case "startTestMode": {
+        // Deal a known board so the room is reproducible, then seat the bots.
+        const parsed = parseGame(demoGame);
+        if (!parsed.ok) {
+          return this.send(socket, {
+            type: "error",
+            message: `The demo game is invalid:\n${parsed.errors.join("\n")}`,
+          });
+        }
+        this.clearTimers();
+        this.pendingUsage = null;
+        this.dispatch({ type: "loadGame", game: parsed.game });
+
+        this.simulation ??= new Simulation(this.simulationRoom());
+        this.simulation.start(action.players ?? 4);
+        this.broadcastState();
+        return;
+      }
+
+      case "stopTestMode":
+        this.simulation?.stop();
+        this.simulation = null;
+        this.broadcastState();
+        return;
+
       case "openBuzzers":
         this.dispatch({ type: "openBuzzers", at: Date.now() });
         return;
@@ -382,6 +435,12 @@ export class Room {
         return;
 
       case "resetGame":
+        this.clearTimers();
+        // The bots stay seated, but they forget last match's wagers.
+        this.simulation?.resetRound();
+        this.dispatch(action as Action);
+        return;
+
       case "backToBoard":
       case "nextRound":
         this.clearTimers();
@@ -444,6 +503,9 @@ export class Room {
     if (next === before) return;
     this.state = next;
     this.afterTransition(before, next);
+    // After the room's own side effects, so the bots react to a settled state
+    // and to the same events every other client just saw.
+    this.simulation?.react(before, next);
     this.broadcastState();
   }
 
@@ -551,13 +613,12 @@ export class Room {
     }
     this.send(socket, {
       type: "state",
-      view: project(
-        this.state,
-        info.surface,
-        info.playerId,
-        this.joinUrl,
-        bank,
-      ),
+      view: project(this.state, info.surface, info.playerId, this.joinUrl, {
+        ...(bank ? { bank } : {}),
+        ...(this.simulation
+          ? { botIds: this.simulation.playerIds, testMode: true }
+          : {}),
+      }),
     });
   }
 

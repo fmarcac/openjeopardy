@@ -23,10 +23,36 @@ be on the same network as the host machine.
 
 ## Playing
 
-The host picks a clue, reads it aloud, and opens the buzzers - <kbd>space</kbd>
-does that, then <kbd>y</kbd> and <kbd>n</kbd> rule on the answer. Players seated
-at the board machine can be given a keyboard key instead of a phone, and both
-kinds play in the same game.
+The game opens the way the show does: a title card, then the categories read
+out **one at a time**, each lit on the board while the host says something about
+it. The cockpit shows what is in the category being read, so there is something
+to say. <kbd>space</kbd> moves to the next one, or skip the rest.
+
+The host then picks a clue, reads it aloud, and opens the buzzers -
+<kbd>space</kbd> does that too, then <kbd>y</kbd> and <kbd>n</kbd> rule on the
+answer. Players seated at the board machine can be given a keyboard key instead
+of a phone, and both kinds play in the same game.
+
+## Trying it out on your own
+
+**Test mode**, on the host screen, fills the room with four simulated players
+and deals the demo board. They ring in, wager on Daily Doubles, and write a
+Final Jeopardy! response - everything a player does, and nothing a host does, so
+judging and picking stay yours to exercise.
+
+They buzz through the same arbitration a phone does, each with its own reaction
+time, so the photo finish and the `+0.31s` margins on the host screen are real.
+The board wears a **Test mode** badge throughout: a room full of bots should
+never be mistakable for a room full of people.
+
+## Light and dark
+
+The cockpit and the phone follow the system theme, and the host can pin either
+from the rail. The board is always dark - it is a television.
+
+Colours that carry meaning don't flip: the buzzer going gold, a score going red,
+a ruling going green are read from across a room in peripheral vision, and they
+look the same in both themes. Only the chrome changes.
 
 Calling for buzzers starts a two-second count-in before they go live, shown on
 the board and on every phone, so nobody has to guess the moment from the host's
