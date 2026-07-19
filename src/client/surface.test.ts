@@ -294,7 +294,7 @@ describe("tickers", () => {
  * using them. Asserted by name so adding one to the view and not to the
  * exclusion list fails here rather than on a television.
  */
-describe("viewSignature excludes every clock", () => {
+describe("viewSignature and the clocks", () => {
   const DEADLINES = [
     "buzzOpensAt",
     "buzzClosesAt",
@@ -305,12 +305,29 @@ describe("viewSignature excludes every clock", () => {
     "autoDueAt",
   ] as const;
 
-  it("ignores each one changing", async () => {
+  /*
+   * The value is a tick and must not rebuild anything - that is the invariant
+   * countdowns exist to protect.
+   */
+  it("ignores a running clock's value changing", async () => {
     const { viewSignature } = await import("./surface.js");
-    const base = viewWith();
     for (const key of DEADLINES) {
-      expect(viewSignature(viewWith({ [key]: 999_999 }))).toBe(
-        viewSignature(base),
+      expect(viewSignature(viewWith({ [key]: 2_000 }))).toBe(
+        viewSignature(viewWith({ [key]: 999_999 })),
+      );
+    }
+  });
+
+  /*
+   * Whether it is running at all is shape, and must. `startWriting` changes
+   * `finalDueAt` and nothing else in the whole view; with the deadline excluded
+   * outright, no surface redrew and the host's button sat there looking dead.
+   */
+  it("notices a clock starting or stopping", async () => {
+    const { viewSignature } = await import("./surface.js");
+    for (const key of DEADLINES) {
+      expect(viewSignature(viewWith({ [key]: 2_000 }))).not.toBe(
+        viewSignature(viewWith({ [key]: null })),
       );
     }
   });

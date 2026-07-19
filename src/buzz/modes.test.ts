@@ -131,9 +131,24 @@ describe("currentMode", () => {
     expect(currentMode(state, null)).toBe("beaten");
   });
 
-  it("the count-in beats an optimistic send", () => {
+  /*
+   * The phone arms itself against the deadline now rather than waiting to be
+   * told the buzzers are open, so a real press can land while the count-in is
+   * still what the room's last push said. It has to be visible: ranked under
+   * the count-in it produced no feedback at all, and a good press looked
+   * exactly like one that had been knocked back as early.
+   *
+   * A press from *before* this count-in cannot leak in - `main.ts` clears the
+   * flag whenever a fresh count-in starts, which is what the next test pins.
+   */
+  it("shows a press made during the count-in as sent", () => {
     const state = view({}, { buzzArming: true, clue });
-    expect(currentMode(state, "c1")).toBe("arming");
+    expect(currentMode(state, "c1")).toBe("sent");
+  });
+
+  it("still counts in when nothing has been sent", () => {
+    const state = view({}, { buzzArming: true, clue });
+    expect(currentMode(state, null)).toBe("arming");
   });
 
   /*

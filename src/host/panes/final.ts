@@ -7,7 +7,7 @@ import {
   finalWagerBounds,
 } from "../../shared/rules.js";
 import type { ClientView } from "../../shared/views.js";
-import { isReadingWritten } from "../selectors.js";
+import { allWagersIn, isReadingWritten } from "../selectors.js";
 import {
   carryOn,
   actions,
@@ -137,11 +137,23 @@ export function renderWritten(cockpit: Cockpit): HTMLElement {
       ),
       waitingOn(field, (player) => `${player.name} - in`),
       actions(
-        button({
-          text: "Close buy-in",
-          primary: carryOn(view),
-          onClick: () => act({ type: "closeBuyIn" }),
-        }),
+        /*
+         * While the count-in runs, the only thing to carry on to is cutting it
+         * short. Offering "Close buy-in" here - which is what used to be
+         * highlighted - freezes the field to whoever picked the square and
+         * locks the room out of a window that has not opened yet.
+         */
+        view.buzzArming
+          ? button({
+              text: "Open now",
+              primary: carryOn(view),
+              onClick: () => act({ type: "openBuzzersNow" }),
+            })
+          : button({
+              text: "Close buy-in",
+              primary: carryOn(view),
+              onClick: () => act({ type: "closeBuyIn" }),
+            }),
       ),
     );
     return container;
@@ -170,7 +182,7 @@ export function renderWritten(cockpit: Cockpit): HTMLElement {
         button({
           text: "Reveal the clue",
           primary: carryOn(view),
-          disabled: field.some((player) => !player.hasWagered),
+          disabled: !allWagersIn(view),
           onClick: () => act({ type: "revealWrittenClue" }),
         }),
       ),

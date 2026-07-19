@@ -14,6 +14,7 @@ import {
   answeringPlayer,
   canJudge,
   canOpenBuzzers,
+  nextBeat,
   stake,
 } from "./selectors.js";
 
@@ -175,5 +176,71 @@ describe("stake", () => {
 
   it("is zero with no clue on screen", () => {
     expect(stake(view())).toBe(0);
+  });
+});
+
+/**
+ * Carrying on through a count-in means cutting it short - never ending the
+ * thing it is counting down to.
+ *
+ * A Daily Double's buy-in arms with the same three-count an ordinary clue gets.
+ * `nextBeat` used to test `phase === "clue"` there, so during those three
+ * seconds space and the gamepad's A both sent `closeBuyIn` - which the reducer
+ * accepts while arming, freezing the field to whoever picked the square. One
+ * press of the button that means "yes, carry on" locked the whole room out of a
+ * buy-in window that had not opened yet.
+ */
+describe("the count-in on a Daily Double", () => {
+  const arming = (): ClientView => ({
+    ...view(),
+    phase: "dailyDoubleBuzz",
+    buzzArming: true,
+    buzzersOpen: false,
+  });
+
+  it("carries on by opening the buy-in, not by closing it", () => {
+    expect(nextBeat(arming())?.type).toBe("openBuzzersNow");
+  });
+
+  it("closes the buy-in only once it is actually open", () => {
+    expect(
+      nextBeat({ ...arming(), buzzArming: false, buzzersOpen: true })?.type,
+    ).toBe("closeBuyIn");
+  });
+});
+
+/**
+ * A wager that is still outstanding is not a beat to carry on to.
+ *
+ * The button was correctly greyed out while the reducer would refuse it, but
+ * `nextBeat` offered it anyway - so the key and the gamepad fired into silence
+ * beside a control that was visibly disabled.
+ */
+describe("revealing a written clue", () => {
+  const wagering = (hasWagered: boolean): ClientView => {
+    return {
+      ...view(),
+      phase: "finalWager",
+      players: [
+        player({ id: "p1", hasWagered }),
+        player({ id: "p2", hasWagered: true }),
+      ],
+      written: {
+        kind: "final",
+        category: "FINALE",
+        revealCount: 0,
+        revealOrder: ["p1", "p2"],
+        spotlightPlayerId: null,
+        answerShown: false,
+      },
+    };
+  };
+
+  it("is not the next beat while somebody still owes a wager", () => {
+    expect(nextBeat(wagering(false))).toBeNull();
+  });
+
+  it("becomes the next beat once every wager is in", () => {
+    expect(nextBeat(wagering(true))?.type).toBe("revealWrittenClue");
   });
 });

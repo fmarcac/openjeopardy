@@ -147,6 +147,21 @@ export function renderWager(
   keepDraft(input, "wager", String(max));
 
   const submit = () => {
+    /*
+     * An empty box is not a wager of nothing.
+     *
+     * `type="number"` reports `""` for anything it cannot parse, and
+     * `Number("") === 0` - which is finite, so the guard that used to be here
+     * never fired. Clearing the box and pressing the button therefore bet the
+     * *minimum*: five dollars on a Daily Double, nothing at all in Final. It
+     * was unrecoverable, because the panel flips to "Wager is in" and there is
+     * no way back to it.
+     *
+     * Which made the two identical-looking "I have not decided" gestures give
+     * opposite extremes: leave it alone and you bet the maximum it was
+     * pre-filled with, clear it and you bet the least you could.
+     */
+    if (input.value.trim() === "") return;
     const amount = Number(input.value);
     if (!Number.isFinite(amount)) return;
     drafts.delete("wager");

@@ -1005,7 +1005,17 @@ function applyAction(state: GameState, action: Action): GameState {
       }
 
       if (state.phase === "finalWager") {
-        if (!isFinalEligible(player)) return state;
+        /*
+         * The field is whatever was frozen when the round began.
+         *
+         * Not "whoever is in the black right now": a host correction after
+         * `startFinal` could drop somebody to zero, and this then refused their
+         * wager while their phone went on showing the panel and the button.
+         * They tapped it, nothing happened, and nothing said why - until the
+         * clock ran out and bet nothing for them. The Daily Double already
+         * checks the frozen field; Final was the odd one out.
+         */
+        if (!state.writtenField.includes(action.playerId)) return state;
         const { min, max } = finalWagerBounds(player.score);
         return {
           ...state,

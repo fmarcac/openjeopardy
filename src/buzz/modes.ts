@@ -100,8 +100,22 @@ export function currentMode(
     if (me.canBuzz) return "queue";
     return "beaten";
   }
-  if (view.buzzArming) return "arming";
+  /*
+   * A press that has actually gone outranks the count-in it went during.
+   *
+   * The phone arms itself against `buzzOpensAt` now rather than waiting to be
+   * told the buzzers are open, so a real buzz can be sent while `buzzArming` is
+   * still true - the room has not pushed the flip yet. Ranked the other way
+   * round, that press produced no feedback at all: the button went on drawing
+   * the grey count-in, pinned at "1", and a good press and a knocked-back early
+   * one looked identical.
+   *
+   * `buzzSentForClue` is cleared at the start of every count-in (see
+   * `main.ts`), so a press from before a clue reopened cannot leak into the
+   * fresh race this way.
+   */
   if (sentForClueId !== null && sentForClueId === view.clue?.id) return "sent";
+  if (view.buzzArming) return "arming";
   if (me.canBuzz) {
     // The room is live but this phone is still serving what it spent on the
     // count-in. Ranked below `sent` so a player who got their buzz away is

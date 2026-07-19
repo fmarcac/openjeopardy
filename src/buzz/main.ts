@@ -118,6 +118,9 @@ function press(view: ClientView, context: RenderContext, redraw: () => void) {
       // A press during a *race's* count-in is what the handicap prices. A
       // Daily Double's buy-in counts nobody down to a winner, so pressing
       // through its count-in costs nothing and is not worth a packet.
+      // Already in the queue behind whoever is answering: pressing again is not
+      // an early press and must not be knocked back as one.
+      if (view.me?.beatenBy && view.phase === "clue") return;
       if (view.buzzArming && view.phase === "clue") {
         const before = earlyPresses.penaltyMs;
         earlyPresses = applyEarlyPress(earlyPresses, now);
@@ -167,6 +170,15 @@ function signature(view: ClientView, context: RenderContext): string {
     waitingMessage(view) ?? "",
     standbySub(view) ?? "",
     view.written?.text ?? "",
+    /*
+     * Whether the writing clock is running, not when it ends.
+     *
+     * The reading beat and the writing beat are the same phase and differ only
+     * by this - the input is withheld while the host reads the clue out. Left
+     * out, the phone kept showing "listen" after the clock had started, because
+     * nothing else about its view had changed.
+     */
+    view.finalDueAt === null ? "reading" : "writing",
   ].join("|");
 }
 
@@ -261,6 +273,10 @@ const phone = mountSurface({
     // followed a player into it would be being charged twice for one mistake.
     if (next.buzzArming && !previous?.buzzArming) {
       earlyPresses = NO_EARLY_PRESSES;
+      // And no press has been made into *this* race yet. A clue that reopens
+      // after a wrong answer keeps its id, so without this the "I already
+      // buzzed" flag would survive into the new count-in.
+      buzzSentForClue = null;
     }
   },
   onStatus: (status, { refresh }) => {

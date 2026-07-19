@@ -197,9 +197,14 @@ describe("A carries on", () => {
     expect(actionForButton(A, written("dailyDoubleBuzz"))?.type).toBe(
       "closeBuyIn",
     );
-    expect(actionForButton(A, written("dailyDoubleWager"))?.type).toBe(
-      "revealWrittenClue",
-    );
+    // Only once every wager is in - before that the reducer refuses it, and a
+    // control that fires into silence is worse than one that is not offered.
+    expect(actionForButton(A, written("dailyDoubleWager"))).toBeNull();
+    const wagered = view({
+      ...written("dailyDoubleWager"),
+      players: [player({ id: "p1", hasWagered: true })],
+    });
+    expect(actionForButton(A, wagered)?.type).toBe("revealWrittenClue");
     // The clue is up with no clock: the host is reading it out, and A is what
     // starts the writing window.
     expect(actionForButton(A, written("dailyDoubleClue"))?.type).toBe(

@@ -104,24 +104,45 @@ export interface SurfaceHandle extends SurfaceControls {
 }
 
 /**
- * A fingerprint of everything in a view *except* the running clocks.
+ * A fingerprint of everything on screen *except* what the clocks currently say.
  *
- * Deadlines tick constantly; if they counted toward "has anything changed?"
- * every surface would rebuild its DOM on every frame. Clocks are animated by
- * `tick`, so they are excluded here.
+ * The deadlines themselves are excluded: a countdown is animated by `tick`, and
+ * rebuilding a subtree ten times a second tears buttons out from under the
+ * cursor. That much has always been true.
+ *
+ * But *whether* a clock is running is shape, not a tick, and it has to be in
+ * here. A screen shows genuinely different things with a clock and without one,
+ * and one transition in the game changes nothing else at all: `startWriting`
+ * sets `finalDueAt` and touches no other field. With the deadline excluded
+ * wholesale, that transition produced no rebuild anywhere - the host pressed
+ * "Start the clock", the room accepted it, and the cockpit went on showing the
+ * button, the board went on saying "listen", and the phone went on withholding
+ * the input, until some unrelated push happened along. It worked, and it looked
+ * broken, which is the worst combination.
  */
 export function viewSignature(view: ClientView): string {
   const {
-    buzzOpensAt: _a,
-    buzzClosesAt: _b,
-    answerDueAt: _c,
-    finalDueAt: _d,
-    pickDueAt: _e,
-    wagerDueAt: _f,
-    autoDueAt: _g,
+    buzzOpensAt,
+    buzzClosesAt,
+    answerDueAt,
+    finalDueAt,
+    pickDueAt,
+    wagerDueAt,
+    autoDueAt,
     ...rest
   } = view;
-  return JSON.stringify(rest);
+  const running = [
+    buzzOpensAt,
+    buzzClosesAt,
+    answerDueAt,
+    finalDueAt,
+    pickDueAt,
+    wagerDueAt,
+    autoDueAt,
+  ]
+    .map((deadline) => (deadline == null ? "0" : "1"))
+    .join("");
+  return `${running}|${JSON.stringify(rest)}`;
 }
 
 export function mountSurface(options: SurfaceOptions): SurfaceHandle {
