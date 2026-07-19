@@ -43,8 +43,18 @@
   --board-head-deep: #0a12b4;
   --board-spent-top: #060a5c;
   --board-spent-bottom: #04073f;
-  /* The lit blue chip: a podium front, a category button in the cockpit. */
-  --board-chip: #131a8f;
+  /*
+   * The lit blue chip: a podium front, a category button in the cockpit.
+   *
+   * Named `--chip` rather than `--board-chip` because the type scale below owns
+   * that name. It did not always: for a while both a colour and a font size
+   * were called `--board-chip` in this same block, the font size won, and every
+   * podium front silently lost its entire background - `linear-gradient(180deg,
+   * clamp(1rem, 1.35vw, 1.4rem), #070b45)` is invalid, so the whole declaration
+   * was dropped and the lecterns the room looks at all night rendered as
+   * floating text. `tokens.test.ts` now fails on any name declared twice.
+   */
+  --chip: #131a8f;
 
   /* The count-in amber. Deeper than gold on purpose - the phone must not read
      as "buzz now" while it is still counting down to it. */

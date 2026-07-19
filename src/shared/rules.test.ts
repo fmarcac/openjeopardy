@@ -1744,3 +1744,151 @@ describe("fifteen seconds to choose, however the board arrives", () => {
     expect(state.pickDueAt).toBeNull();
   });
 });
+
+/**
+ * Deadlines set by an action the reducer dispatched to *itself*.
+ *
+ * Every clock here is stamped from the action's `at`, so an inner action
+ * without one lands its deadline at `0 + window` - 1970, already expired. The
+ * server then arms a timer for `max(0, deadline - now)` and fires it at once,
+ * and every surface draws a clock that has already run out.
+ */
+describe("clocks set by the reducer calling itself", () => {
+  const field = [player("a", 0), player("b", 0)];
+
+  /*
+   * The horn beats the 150ms grace window, so any buzz in the last 150ms of the
+   * ten seconds resolves through `buzzWindowExpired` rather than `resolveBuzz`.
+   * That is the most dramatic buzz in the game and it was handing the winner a
+   * dead answer clock.
+   */
+  it("gives a player caught by the horn a full answer window", () => {
+    const state = run(
+      seated(field),
+      { type: "pickClue", clueId: "r0c0q0", at: 100_000 },
+      { type: "openBuzzers", at: 100_000 },
+      { type: "openBuzzersNow", at: 102_000 },
+      { type: "buzz", playerId: "a", offsetMs: 9_950, at: 111_950 },
+      { type: "buzzWindowExpired", at: 112_000 },
+    );
+    expect(state.answeringPlayerId).toBe("a");
+    expect(state.answerDueAt).toBe(112_000 + ANSWER_WINDOW_MS);
+  });
+
+  /* The last written response starts the reveal from inside the reducer. */
+  it("leaves no writing clock behind when the last response starts the reveal", () => {
+    const state = run(
+      seated(field, buildGame({ dailyDoubleAt: "c0q0" })),
+      { type: "pickClue", clueId: "r0c0q0", at: 0 },
+      { type: "openBuzzersNow", at: 0 },
+      { type: "buzz", playerId: "b", offsetMs: 5 },
+      { type: "closeBuyIn", at: 0 },
+      { type: "submitWager", playerId: "a", amount: 100 },
+      { type: "submitWager", playerId: "b", amount: 100 },
+      { type: "revealWrittenClue", at: 1_000 },
+      { type: "startWriting", at: 2_000 },
+      { type: "submitWrittenResponse", playerId: "a", response: "x" },
+      { type: "submitWrittenResponse", playerId: "b", response: "y" },
+    );
+    expect(state.phase).toBe("dailyDoubleReveal");
+    expect(state.finalDueAt).toBeNull();
+  });
+});
+
+/**
+ * The race is settled the moment somebody is on the hook.
+ *
+ * Presses that land after that still join the queue - the clue falls to it if
+ * the player answering misses - but they join the *back*. Sorting them by press
+ * time would put a late arrival at the head, which is what `buzzRace` reads to
+ * decide who won: the board would draw somebody as the winner while a different
+ * player was visibly answering. A phone can also claim any offset it likes, so
+ * a sorted insert after the fact is worth cheating for.
+ */
+describe("a late press does not jump a settled race", () => {
+  const field = [player("a", 0), player("b", 0), player("c", 0)];
+
+  const settled = () =>
+    run(
+      seated(field),
+      { type: "pickClue", clueId: "r0c0q0" },
+      ...OPEN_BUZZERS,
+      { type: "buzz", playerId: "b", offsetMs: 120 },
+      { type: "resolveBuzz" },
+    );
+
+  it("keeps the winner at the head however small the late offset is", () => {
+    const state = reduce(settled(), {
+      type: "buzz",
+      playerId: "a",
+      offsetMs: 1,
+    });
+    expect(state.buzzQueue.map((entry) => entry.playerId)).toEqual(["b", "a"]);
+    expect(state.answeringPlayerId).toBe("b");
+  });
+
+  it("hands a missed clue on in the order the presses arrived", () => {
+    const state = run(
+      settled(),
+      { type: "buzz", playerId: "c", offsetMs: 900 },
+      { type: "buzz", playerId: "a", offsetMs: 1 },
+      { type: "judge", correct: false },
+    );
+    expect(state.answeringPlayerId).toBe("c");
+  });
+
+  /* Inside the grace window it must still rank by press time - that is the
+     whole reason a winner is not picked on the first packet. */
+  it("still ranks by press time before a winner exists", () => {
+    const state = run(
+      seated(field),
+      { type: "pickClue", clueId: "r0c0q0" },
+      ...OPEN_BUZZERS,
+      { type: "buzz", playerId: "b", offsetMs: 120 },
+      { type: "buzz", playerId: "a", offsetMs: 40 },
+    );
+    expect(state.buzzQueue.map((entry) => entry.playerId)).toEqual(["a", "b"]);
+  });
+});
+
+/**
+ * A finished Daily Double takes its written round with it.
+ *
+ * `backToBoard` clears the clue but knows nothing about the round hung off it,
+ * so the field, wagers, responses and rulings used to sit in state for the rest
+ * of the board - reported to the cockpit on every ordinary clue after it, and
+ * read by `fieldPlayers` as "a round is already in progress".
+ */
+describe("leaving a Daily Double", () => {
+  it("clears the written round on the way out", () => {
+    const field = [player("a", 500), player("b", 500)];
+    const state = run(
+      seated(field, buildGame({ dailyDoubleAt: "c0q0" })),
+      { type: "backToBoard", nextPickerId: "a", at: 0 },
+      { type: "pickClue", clueId: "r0c0q0", at: 0 },
+      { type: "openBuzzersNow", at: 0 },
+      { type: "buzz", playerId: "b", offsetMs: 20 },
+      { type: "closeBuyIn", at: 0 },
+      { type: "submitWager", playerId: "a", amount: 100 },
+      { type: "submitWager", playerId: "b", amount: 100 },
+      { type: "revealWrittenClue", at: 1_000 },
+      { type: "startWriting", at: 2_000 },
+      { type: "submitWrittenResponse", playerId: "a", response: "x" },
+      { type: "submitWrittenResponse", playerId: "b", response: "y" },
+      { type: "judgeWritten", correct: true },
+      { type: "judgeWritten", correct: false },
+      { type: "finishWrittenReveal", at: 5_000 },
+    );
+
+    expect(state.phase).toBe("board");
+    expect(state.writtenField).toEqual([]);
+    expect(state.writtenResponses).toEqual({});
+    expect(state.writtenRulings).toEqual({});
+    expect(state.wagers).toEqual({});
+    expect(state.revealCount).toBe(0);
+    // The scoring still happened - this is about what is left behind, not what
+    // the round did.
+    expect(scoreOf(state, "a")).toBe(600);
+    expect(scoreOf(state, "b")).toBe(400);
+  });
+});

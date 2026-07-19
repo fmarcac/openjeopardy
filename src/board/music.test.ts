@@ -59,7 +59,20 @@ describe("musicFor", () => {
   });
 
   it("plays under Final Jeopardy!", () => {
-    expect(musicFor(boardView({ phase: "finalClue" }))).toBe("final");
+    expect(
+      musicFor(boardView({ phase: "finalClue", finalDueAt: 30_000 })),
+    ).toBe("final");
+  });
+
+  /*
+   * The clue goes up before the clock starts, while the host reads it out. The
+   * music *is* the clock, so it waits for it - starting the bed under somebody
+   * reading a question aloud is the same mistake as starting the countdown
+   * under them.
+   */
+  it("stays silent while the host is still reading the clue out", () => {
+    expect(musicFor(boardView({ phase: "finalClue" }))).toBeNull();
+    expect(musicFor(boardView({ phase: "dailyDoubleClue" }))).toBeNull();
   });
 
   it("stops the moment the clue is ruled on", () => {

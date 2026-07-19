@@ -445,7 +445,17 @@ describe("choosing a square", () => {
 
     expect(room.picks).toHaveLength(1);
     expect(room.picks[0]!.playerId).toBe(bot);
-    expect(room.state.phase).toBe("clue");
+    /*
+     * The board is no longer live, whatever was behind the square.
+     *
+     * Not `toBe("clue")`: the bot draws an unplayed tile at random and the
+     * demo board has Daily Doubles on it, so roughly one run in five landed on
+     * one and got `dailyDoubleBuzz` instead. That failed on `main` about 20% of
+     * the time - the worst kind of test, because it trains everyone to re-run
+     * CI rather than read it. What this test is actually about is that a bot
+     * handed the board chooses something.
+     */
+    expect(room.state.phase).not.toBe("board");
   });
 
   it("picks well inside the clock, not on the buzzer", () => {

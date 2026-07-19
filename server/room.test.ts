@@ -931,3 +931,91 @@ describe("auto mode", () => {
     expect(host.view.buzzersOpen).toBe(false);
   }, 20_000);
 });
+
+/**
+ * A socket is whichever surface it first said it was.
+ *
+ * `hello` repeats on every reconnect, so it has to be idempotent - but it was
+ * also the only thing that set the surface, unchecked. A phone that had already
+ * joined as a player could send a second `hello` claiming `host`, keep its
+ * seat, and start receiving the host projection: the text and the correct
+ * response for every clue on the board. That is precisely what `views.ts`
+ * exists to withhold from the device in a player's hand.
+ */
+describe("a surface cannot promote itself", () => {
+  it("refuses a seated phone that asks to become the host", async () => {
+    const { host, phone } = await setUpGame();
+    host.send({
+      type: "host",
+      action: { type: "pickClue", clueId: "r0c0q0" },
+    });
+    await settle();
+    // A phone sees that a clue exists; it never sees the answer to it.
+    expect(phone.view.clue?.answer).toBeUndefined();
+    expect(host.view.clue?.answer).toBeTruthy();
+    const secret = host.view.clue!.answer!;
+
+    phone.send({ type: "hello", surface: "host" });
+    await settle();
+
+    expect(phone.view.surface).toBe("buzz");
+    expect(phone.view.clue?.answer).toBeUndefined();
+    // Nothing anywhere in what that socket was sent carries the answer key.
+    expect(JSON.stringify(phone.view)).not.toContain(secret);
+  });
+
+  it("still lets a phone re-announce itself on a reconnect", async () => {
+    const { phone } = await setUpGame();
+    const id = phone.view.me?.id;
+    expect(id).toBeTruthy();
+
+    phone.send({ type: "hello", surface: "buzz", playerId: id! });
+    await settle();
+    expect(phone.view.me?.id).toBe(id);
+    expect(phone.view.me?.name).toBe("Priya");
+  });
+});
+
+/**
+ * A double-click must not disarm the room.
+ *
+ * The host actions that reach for a fresh board used to clear every timer and
+ * then dispatch. The second of two quick clicks is rejected by the reducer as
+ * out of phase, so nothing re-armed - and the pick clock counted down on every
+ * screen with no timer behind it. It reached zero, the board never passed, and
+ * the night stopped on the exact failure the pick clock exists to prevent.
+ */
+describe("clicking a control twice", () => {
+  it("leaves the pick clock still able to pass the board", async () => {
+    const { host, phone } = await setUpGame();
+    // A second player, so there is somebody for the board to be rolled on to.
+    const other = new TestClient();
+    await other.open();
+    other.send({ type: "hello", surface: "buzz", name: "Marko" });
+    await settle();
+
+    host.send({
+      type: "host",
+      action: { type: "pickClue", clueId: "r0c0q0" },
+    });
+    openBuzzers(host);
+    await settle(400);
+    phone.send({ type: "buzz", pressedAt: Date.now() });
+    await settle(400);
+    host.send({ type: "host", action: { type: "judge", correct: true } });
+    await settle();
+
+    host.send({ type: "host", action: { type: "backToBoard" } });
+    host.send({ type: "host", action: { type: "backToBoard" } });
+    await settle();
+
+    expect(host.view.phase).toBe("board");
+    expect(host.view.pickDueAt).not.toBeNull();
+
+    // The clock is real, not decorative: run it out and the board moves on.
+    const before = host.view.players.find((p) => p.hasControl)?.id;
+    await settle(PICK_WINDOW_MS + 400);
+    const after = host.view.players.find((p) => p.hasControl)?.id;
+    expect(after).not.toBe(before);
+  }, 30_000);
+});

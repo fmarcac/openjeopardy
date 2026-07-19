@@ -285,3 +285,40 @@ describe("tickers", () => {
     expect(frame.progress).toBeLessThanOrEqual(0.5);
   });
 });
+
+/*
+ * Every deadline, not just the ones that existed when this was written.
+ *
+ * A new clock added to `ClientView` and forgotten here rebuilds every surface
+ * whenever it is armed, which tears live controls out from under whoever is
+ * using them. Asserted by name so adding one to the view and not to the
+ * exclusion list fails here rather than on a television.
+ */
+describe("viewSignature excludes every clock", () => {
+  const DEADLINES = [
+    "buzzOpensAt",
+    "buzzClosesAt",
+    "answerDueAt",
+    "finalDueAt",
+    "pickDueAt",
+    "wagerDueAt",
+    "autoDueAt",
+  ] as const;
+
+  it("ignores each one changing", async () => {
+    const { viewSignature } = await import("./surface.js");
+    const base = viewWith();
+    for (const key of DEADLINES) {
+      expect(viewSignature(viewWith({ [key]: 999_999 }))).toBe(
+        viewSignature(base),
+      );
+    }
+  });
+
+  it("still notices something that is not a clock", async () => {
+    const { viewSignature } = await import("./surface.js");
+    expect(viewSignature(viewWith({ phase: "podium" }))).not.toBe(
+      viewSignature(viewWith()),
+    );
+  });
+});

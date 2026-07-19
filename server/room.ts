@@ -23,6 +23,8 @@ import { Simulation, type SimulationRoom } from "./simulation.js";
 import {
   applyEarlyPress,
   initialState,
+  isRevealPhase,
+  isWritingPhase,
   PICK_WARNING_MS,
   reduce,
   EARLY_PRESS_SLOP_MS,
@@ -48,6 +50,8 @@ import {
 interface ClientInfo {
   surface: Surface;
   playerId: string | null;
+  /** Set by the first `hello`; a socket may not change surface afterwards. */
+  claimed?: boolean;
 }
 
 type TimerName =
@@ -271,7 +275,30 @@ export class Room {
 
     switch (message.type) {
       case "hello": {
+        /*
+         * A socket declares its surface once, and cannot promote itself later.
+         *
+         * `hello` is repeated on every reconnect, so it has to be idempotent -
+         * but it was also the only thing setting `surface`, with no check. A
+         * phone that had already joined as a player could send a second
+         * `hello` claiming `host`, keep its seat, and from that point receive
+         * the host projection: the text and the correct response for every
+         * clue on the board, which is the exact thing `views.ts` exists to
+         * withhold. It could then send host actions with them.
+         *
+         * Re-announcing the same surface is fine and is what a reconnect does.
+         * Changing it is not, so the socket keeps what it first claimed. That
+         * is not authentication - anyone on the wifi can still open `/host` -
+         * but it stops a seated player from turning their own phone into one.
+         */
+        if (info.claimed && info.surface !== message.surface) {
+          return this.send(socket, {
+            type: "error",
+            message: "This connection is already a different surface",
+          });
+        }
         info.surface = message.surface;
+        info.claimed = true;
         if (message.surface === "buzz") {
           const existing = message.playerId
             ? this.state.players.find(
@@ -358,12 +385,24 @@ export class Room {
         }
         return;
 
-      case "keyboardBuzz":
-        // Trusted only from the screen everyone can see.
-        if (info.surface === "board" || info.surface === "host") {
-          this.registerBuzz(message.playerId, message.pressedAt);
-        }
+      case "keyboardBuzz": {
+        // Trusted only from the screen everyone can see...
+        if (info.surface !== "board" && info.surface !== "host") return;
+        /*
+         * ...and only for the players it is actually the buzzer for.
+         *
+         * The board takes a key press on behalf of somebody sitting at it, so
+         * the id comes from the client. Without this check any client claiming
+         * the board surface could ring in a *phone* player who was nowhere near
+         * a button - and then watch them get locked out for not answering.
+         */
+        const target = this.state.players.find(
+          (player) => player.id === message.playerId,
+        );
+        if (target?.kind !== "keyboard") return;
+        this.registerBuzz(message.playerId, message.pressedAt);
         return;
+      }
 
       case "submitWager":
         if (info.playerId)
@@ -562,10 +601,9 @@ export class Room {
         return;
 
       case "pickClue":
-        this.clearTimers();
         // `at` matters here now: uncovering a Daily Double opens a buy-in
         // window, and the deadline for it is set by the reducer.
-        this.dispatch({
+        this.dispatchFresh({
           type: "pickClue",
           clueId: action.clueId,
           at: Date.now(),
@@ -595,15 +633,13 @@ export class Room {
         return;
 
       case "resetGame":
-        this.clearTimers();
         // The bots stay seated, but they forget last match's wagers.
         this.simulation?.resetRound();
-        this.dispatch(action as Action);
+        this.dispatchFresh(action as Action);
         return;
 
       case "backToBoard":
-        this.clearTimers();
-        this.dispatch({
+        this.dispatchFresh({
           type: "backToBoard",
           at: Date.now(),
           ...this.drawNextPicker(),
@@ -613,8 +649,7 @@ export class Room {
       // A Daily Double goes back to the board in one step, so it needs the
       // same draw for the same reason.
       case "finishWrittenReveal":
-        this.clearTimers();
-        this.dispatch({
+        this.dispatchFresh({
           type: "finishWrittenReveal",
           at: Date.now(),
           ...this.drawNextPicker(),
@@ -622,9 +657,8 @@ export class Room {
         return;
 
       case "nextRound": {
-        this.clearTimers();
         const before = this.state.roundIndex;
-        this.dispatch(action as Action);
+        this.dispatchFresh(action as Action);
         // The room has actually reached the second board, so now it is spent.
         if (this.state.roundIndex !== before)
           this.spendPart(`round-${this.state.roundIndex}`);
@@ -632,9 +666,8 @@ export class Room {
       }
 
       case "startFinal": {
-        this.clearTimers();
         const before = this.state.phase;
-        this.dispatch(action as Action);
+        this.dispatchFresh(action as Action);
         // Final Jeopardy! is spent when it begins, not when the game is dealt -
         // a night that stops at the interval never touches it.
         if (before !== this.state.phase && this.state.phase !== "roundEnd")
@@ -802,7 +835,23 @@ export class Room {
 
   // --- Dispatch and side effects -------------------------------------------
 
-  private dispatch(action: Action): void {
+  /**
+   * Dispatch, and clear every timer first *if* the action is going to land.
+   *
+   * Several host actions used to call `clearTimers()` and then dispatch. When
+   * the reducer rejected the action - which a double-click does routinely, the
+   * second one arriving out of phase - the clocks were already gone and nothing
+   * re-armed them, because `afterTransition` only runs on a real change. Two
+   * clicks on "Back to the board" therefore left the pick clock ticking down on
+   * every screen with no timer behind it: it reached zero, the board never
+   * passed, and the night stopped on exactly the failure `PICK_WINDOW_MS`
+   * exists to prevent. The same two clicks on "Next round" killed auto mode.
+   */
+  private dispatchFresh(action: Action): void {
+    this.dispatch(action, true);
+  }
+
+  private dispatch(action: Action, clearFirst = false): void {
     const before = this.state;
     /*
      * Every action carries the server's clock, whether it asked for one or not.
@@ -820,6 +869,7 @@ export class Room {
         : action;
     const next = reduce(before, stamped);
     if (next === before) return;
+    if (clearFirst) this.clearTimers();
     this.state = next;
     this.afterTransition(before, next);
     // After the room's own timers, so auto mode is always deciding against the
@@ -845,6 +895,9 @@ export class Room {
      */
     if (before.pickDueAt !== after.pickDueAt) {
       this.clearTimer("pick");
+      // Both halves of one clock. Left armed on its own, the "you are about to
+      // lose the board" cue fires over the top of a live clue.
+      this.clearTimer("pickWarning");
       if (after.pickDueAt !== null) {
         const left = Math.max(0, after.pickDueAt - Date.now());
         this.setTimer("pick", left, () => this.passTheBoard());
@@ -854,6 +907,43 @@ export class Room {
           this.broadcastEvent({ kind: "pickWarning" }),
         );
       }
+    }
+
+    /*
+     * The think cue, and the sting that ends it.
+     *
+     * Armed when the writing clock *starts*, not when the phase changes. A
+     * written clue now goes up with no clock while the host reads it out, so
+     * arming on the phase change meant `finalDueAt` was still null: the window
+     * computed as zero, the sting fired instantly over the top of the host, and
+     * in auto mode the two-second follow-up jumped straight to the reveal - the
+     * whole writing round skipped with nobody having answered.
+     *
+     * The same shape the answer clock already uses, and for the same reason:
+     * drive a cue off the deadline it belongs to rather than off a phase that
+     * may or may not have one yet.
+     */
+    if (
+      before.finalDueAt === null &&
+      after.finalDueAt !== null &&
+      isWritingPhase(after.phase)
+    ) {
+      this.broadcastEvent({ kind: "finalThink" });
+      this.setTimer(
+        "finalThink",
+        Math.max(0, after.finalDueAt - Date.now()),
+        () => {
+          this.broadcastEvent({ kind: "timeUp" });
+          // Out of time is a transition in auto mode, not just a noise. It
+          // cannot come from `nextAutoStep`, which has no clock to see the
+          // deadline pass with.
+          if (this.autoMode) {
+            this.setTimer("auto", AUTO_QUICK_MS, () =>
+              this.handleHostAction(null, { type: "beginWrittenReveal" }),
+            );
+          }
+        },
+      );
     }
 
     /*
@@ -904,7 +994,20 @@ export class Room {
      * Advisory, like the clock itself: it makes a noise, it does not dock
      * anybody. The ruling stays the host's.
      */
-    if (before.answerDueAt === null && after.answerDueAt !== null) {
+    /*
+     * Any change, not just null → set.
+     *
+     * A wrong answer hands the clue to the next player in the queue with a
+     * fresh 25 seconds, while the old deadline is still non-null - so an
+     * arming condition of "was null" was false and the second player's clock
+     * ran out in complete silence. Every surface counted it down; the room was
+     * never told it had expired. The queue survives a miss now, so this is the
+     * ordinary path rather than a corner of one.
+     */
+    if (before.answerDueAt !== after.answerDueAt) {
+      this.clearTimer("answer");
+    }
+    if (after.answerDueAt !== null && before.answerDueAt !== after.answerDueAt) {
       this.setTimer("answer", Math.max(0, after.answerDueAt - Date.now()), () =>
         this.broadcastEvent({ kind: "timeUp" }),
       );
@@ -943,28 +1046,6 @@ export class Room {
         this.clearTimer("finalThink");
       }
 
-      // Both written rounds get the think music and the sting that ends it -
-      // off the deadline the reducer set, since Final writes for longer than a
-      // Daily Double does.
-      if (after.phase === "finalClue" || after.phase === "dailyDoubleClue") {
-        this.broadcastEvent({ kind: "finalThink" });
-        this.setTimer(
-          "finalThink",
-          Math.max(0, (after.finalDueAt ?? Date.now()) - Date.now()),
-          () => {
-            this.broadcastEvent({ kind: "timeUp" });
-            // Out of time is a transition in auto mode, not just a noise. It
-            // cannot come from `nextAutoStep`, which has no clock to see the
-            // deadline pass with.
-            if (this.autoMode) {
-              this.setTimer("auto", AUTO_QUICK_MS, () =>
-                this.handleHostAction(null, { type: "beginWrittenReveal" }),
-              );
-            }
-          },
-        );
-      }
-
       if (after.phase === "clueResolved") {
         this.clearTimer("buzzWindow");
         this.clearTimer("answer");
@@ -978,10 +1059,16 @@ export class Room {
       );
       if (!previous || previous.score === player.score) continue;
       const delta = player.score - previous.score;
-      if (
-        before.answeringPlayerId === player.id ||
-        after.phase === "finalReveal"
-      ) {
+      /*
+       * A written round's ruling counts too - both of them.
+       *
+       * The test was `finalReveal` alone, so a Daily Double was scored in
+       * silence: no chime, no groan, and no green or red flash on the phone of
+       * the player it happened to. Every other ruling in the game makes a
+       * noise; the one where somebody has just bet their score should not be
+       * the exception.
+       */
+      if (before.answeringPlayerId === player.id || isRevealPhase(after.phase)) {
         this.broadcastEvent({
           kind: delta > 0 ? "correct" : "wrong",
           playerId: player.id,

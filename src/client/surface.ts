@@ -117,7 +117,8 @@ export function viewSignature(view: ClientView): string {
     answerDueAt: _c,
     finalDueAt: _d,
     pickDueAt: _e,
-    autoDueAt: _f,
+    wagerDueAt: _f,
+    autoDueAt: _g,
     ...rest
   } = view;
   return JSON.stringify(rest);

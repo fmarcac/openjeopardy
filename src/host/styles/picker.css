@@ -28,7 +28,7 @@
   text-transform: uppercase;
   text-wrap: balance;
   color: var(--text);
-  background: var(--board-chip);
+  background: var(--chip);
   border-radius: 1px;
   overflow: hidden;
 }

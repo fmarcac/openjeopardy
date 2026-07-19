@@ -19,10 +19,20 @@ type Cue = "answer" | "final" | null;
 
 /** What should be playing, given where the game is. */
 export function musicFor(view: ClientView): Cue {
-  // Both written rounds get the think bed: a Daily Double is thirty seconds of
-  // a room writing in silence otherwise, which is the exact moment the music
-  // exists for.
-  if (view.phase === "finalClue" || view.phase === "dailyDoubleClue")
+  /*
+   * Both written rounds get the think bed: a Daily Double is half a minute of a
+   * room writing in silence otherwise, which is the exact moment the music
+   * exists for.
+   *
+   * Only once the clock is running, though. The clue goes up first with no
+   * deadline while the host reads it out, and starting the bed under them is
+   * the same mistake as starting the countdown under them - the music *is* the
+   * clock, so it begins when the clock does.
+   */
+  if (
+    (view.phase === "finalClue" || view.phase === "dailyDoubleClue") &&
+    view.finalDueAt !== null
+  )
     return "final";
   if (
     view.phase === "clue" &&

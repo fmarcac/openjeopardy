@@ -210,6 +210,11 @@ export function isWagerPhase(phase: Phase): boolean {
   return phase === "dailyDoubleWager" || phase === "finalWager";
 }
 
+/** The two phases where the field's responses are being turned over. */
+export function isRevealPhase(phase: Phase): boolean {
+  return phase === "dailyDoubleReveal" || phase === "finalReveal";
+}
+
 /** The two phases where the field is writing - or about to be. */
 export function isWritingPhase(phase: Phase): boolean {
   return phase === "dailyDoubleClue" || phase === "finalClue";
@@ -550,7 +555,7 @@ export type Action =
   | { type: "revealWrittenClue"; at?: number }
   /** The host has finished reading it out. Now the writing clock runs. */
   | { type: "startWriting"; at?: number }
-  | { type: "beginWrittenReveal" }
+  | { type: "beginWrittenReveal"; at?: number }
   | { type: "judgeWritten"; correct: boolean }
   /** Leave the last reveal - where the correct response is showing - and move on. */
   | { type: "finishWrittenReveal"; nextPickerId?: string; at?: number }
@@ -991,11 +996,28 @@ function applyAction(state: GameState, action: Action): GameState {
       // collects for a short grace window (BUZZ_GRACE_MS) and then dispatches
       // `resolveBuzz`. Ranking by arrival order would hand the game to whoever
       // has the best signal.
-      const queue = [
-        ...state.buzzQueue,
-        { playerId: action.playerId, offsetMs: action.offsetMs },
-      ].sort((a, b) => a.offsetMs - b.offsetMs);
-      return { ...state, buzzQueue: queue };
+      const entry = { playerId: action.playerId, offsetMs: action.offsetMs };
+
+      /*
+       * Sorted only while the race is still being arbitrated.
+       *
+       * Inside the grace window the queue is ranked by press time, which is the
+       * whole point - a slow packet must not cost somebody the clue. Once a
+       * winner exists, a press joins the *back*: the race is settled, and a
+       * late arrival claiming a small offset would otherwise sort itself to the
+       * head and be drawn as the winner on the board's race strip while
+       * somebody else was visibly answering. It would also jump the genuine
+       * runner-up in the handoff queue, which is worth cheating for.
+       */
+      if (state.answeringPlayerId !== null)
+        return { ...state, buzzQueue: [...state.buzzQueue, entry] };
+
+      return {
+        ...state,
+        buzzQueue: [...state.buzzQueue, entry].sort(
+          (a, b) => a.offsetMs - b.offsetMs,
+        ),
+      };
     }
 
     case "resolveBuzz": {
@@ -1022,10 +1044,18 @@ function applyAction(state: GameState, action: Action): GameState {
 
       if (state.phase !== "clue" || state.answeringPlayerId !== null)
         return state;
-      // A buzz landing right on the horn still counts: if anyone is queued when
-      // the window closes, resolve it in their favour rather than timing out.
+      /*
+       * A buzz landing right on the horn still counts: if anyone is queued when
+       * the window closes, resolve it in their favour rather than timing out.
+       *
+       * `at` has to be forwarded. Every deadline in this file is stamped from
+       * the action's clock, so an inner action without one sets its deadline at
+       * `0 + window` - which is 1970, already expired. Here that handed the
+       * player who rang in on the horn an answer clock that had run out before
+       * they were told it was their turn.
+       */
       if (state.buzzQueue.length > 0)
-        return reduce(state, { type: "resolveBuzz" });
+        return reduce(state, { type: "resolveBuzz", at: clockOf(action) });
       // Nobody rang in. Show the answer; scores are untouched.
       return {
         ...state,
@@ -1309,7 +1339,7 @@ function applyAction(state: GameState, action: Action): GameState {
       // The last response is in, so the clock has nothing left to count and the
       // think music has nothing left to think about. Straight to the reveal.
       return allSubmitted(answered, answered.writtenResponses)
-        ? reduce(answered, { type: "beginWrittenReveal" })
+        ? reduce(answered, { type: "beginWrittenReveal", at: clockOf(action) })
         : answered;
     }
 
@@ -1404,8 +1434,21 @@ function applyAction(state: GameState, action: Action): GameState {
        * duplicating means the clue is marked played and the "you lose the board
        * on your own pick" draw still happens, by the one rule that owns them.
        */
-      return reduce(resolved, {
+      /*
+       * And the round itself is packed away.
+       *
+       * `backToBoard` runs `clueReset()`, which clears the clue - but not the
+       * written round hung off it. Without this the finished Daily Double's
+       * field, wagers, responses and rulings stayed in state for the rest of
+       * the board: the cockpit reported every player as having wagered and
+       * responded on every ordinary clue after it, phones kept `inWrittenRound`
+       * and their old answer, and `fieldPlayers` - which reads a non-empty
+       * `writtenField` as "a round is in progress" - would have handed Final
+       * Jeopardy! the stale buy-in list instead of whoever was in the black.
+       */
+      return reduce({ ...resolved, ...writtenReset() }, {
         type: "backToBoard",
+        at: clockOf(action),
         ...(action.nextPickerId !== undefined
           ? { nextPickerId: action.nextPickerId }
           : {}),
