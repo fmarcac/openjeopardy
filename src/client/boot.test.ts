@@ -478,6 +478,69 @@ describe("the phone specifically", () => {
     expect(button.classList.contains("buzzer--too-early")).toBe(true);
   });
 
+  /*
+   * One thumb, one press.
+   *
+   * A phone reports every finger separately, so a hand laid flat on the glass
+   * used to fire `pointerdown` once per finger. That is five presses from one
+   * gesture - and, before the handicap existed, the single fastest way to buzz.
+   */
+  it("takes one finger at a time, however many are on the glass", async () => {
+    await import("../buzz/main.js");
+    const socket = sockets[0]!;
+    socket.emit("open");
+    socket.deliver({
+      type: "welcome",
+      surface: "buzz",
+      playerId: "p1",
+      joinUrl: "http://test.local/buzz",
+      roomCode: "TEST",
+    });
+    socket.deliver({
+      type: "state",
+      view: viewFor("buzz", "p1", (s) => ({
+        ...s,
+        phase: "clue",
+        activeClueId: "r0c0q0",
+        buzzArming: true,
+        buzzOpensAt: Date.now() + 2000,
+      })),
+    });
+
+    /** A press from a named finger. The button is rebuilt, so re-query it. */
+    const finger = (type: string, pointerId: number) => {
+      const event = new window.Event(type, {
+        bubbles: true,
+        cancelable: true,
+      });
+      Object.defineProperty(event, "pointerId", { value: pointerId });
+      document.querySelector(".buzzer")!.dispatchEvent(event);
+    };
+    const earlyPresses = () =>
+      socket.sent
+        .map((raw) => JSON.parse(raw) as { type: string })
+        .filter((message) => message.type === "earlyBuzz").length;
+
+    socket.sent = [];
+
+    // A whole hand comes down. One press.
+    finger("pointerdown", 1);
+    finger("pointerdown", 2);
+    finger("pointerdown", 3);
+    expect(earlyPresses()).toBe(1);
+
+    // The extra fingers lifting must not release the button either - the one
+    // holding it has not moved.
+    finger("pointerup", 2);
+    finger("pointerdown", 4);
+    expect(earlyPresses()).toBe(1);
+
+    // Only when the finger that owns the button lifts does the next one count.
+    finger("pointerup", 1);
+    finger("pointerdown", 5);
+    expect(earlyPresses()).toBe(2);
+  });
+
   it("sends a buzz stamped against the server clock when tapped", async () => {
     await import("../buzz/main.js");
     const socket = sockets[0]!;

@@ -20,9 +20,13 @@ import {
 import { makePlayerId, makeRoomCode } from "./ids.js";
 import { Simulation, type SimulationRoom } from "./simulation.js";
 import {
+  applyEarlyPress,
   initialState,
   reduce,
+  EARLY_PRESS_SLOP_MS,
+  NO_EARLY_PRESSES,
   type Action,
+  type EarlyPressTally,
   type GameState,
   type Player,
 } from "../src/shared/rules.js";
@@ -59,6 +63,19 @@ export class Room {
   private readonly timers = new Map<TimerName, NodeJS.Timeout>();
   /** Server time at which the buzzers opened, for converting presses to offsets. */
   private buzzOpenedAt = 0;
+  /**
+   * What each player has spent pressing early, for the current count-in only.
+   *
+   * Deliberately *not* game state. The rule itself is pure and lives in
+   * `rules.ts` with the other timings, but the running tally is per-press
+   * bookkeeping, and a `Set` here is what stops it from being one full state
+   * broadcast to every device per tap - which, against a thumb going at ten
+   * hertz on six phones, is the whole room's wifi.
+   *
+   * Cleared at the start of every count-in, so a handicap can never follow a
+   * player past the clue they earned it on.
+   */
+  private earlyPresses = new Map<string, EarlyPressTally>();
   /**
    * The board dealt from the bank, and how much of it has been spent.
    *
@@ -261,6 +278,10 @@ export class Room {
 
       case "buzz":
         if (info.playerId) this.registerBuzz(info.playerId, message.pressedAt);
+        return;
+
+      case "earlyBuzz":
+        if (info.playerId) this.registerEarlyPress(info.playerId);
         return;
 
       case "keyboardBuzz":
@@ -520,13 +541,31 @@ export class Room {
 
   // --- Buzzing --------------------------------------------------------------
 
+  /**
+   * A press during the count-in. Silent, and it never reaches the reducer.
+   *
+   * No sound and no broadcast: an early press must not make a noise over the
+   * host reading the clue, which is the one moment the room needs quiet. The
+   * phone renders its own handicap from the same shared rule, so nothing has to
+   * be pushed back to it either - see `applyEarlyPress`.
+   */
+  private registerEarlyPress(playerId: string): void {
+    if (!this.state.buzzArming) return;
+    this.earlyPresses.set(
+      playerId,
+      applyEarlyPress(
+        this.earlyPresses.get(playerId) ?? NO_EARLY_PRESSES,
+        Date.now(),
+      ),
+    );
+  }
+
   private registerBuzz(playerId: string, pressedAt: number): void {
     const now = Date.now();
 
-    // Until the buzzers are live, the button is simply inert: no penalty, no
-    // cue, no sound. It used to cost a quarter second and play a lockout buzz,
-    // which meant an early press made a noise over the host reading the clue  - 
-    // the one moment the room needs to be quiet.
+    // Until the buzzers are live, the button is simply inert here: no cue, no
+    // sound, no reducer traffic. What an early press *does* cost is handled by
+    // `registerEarlyPress`, and only during the count-in.
     if (!this.state.buzzersOpen) return;
 
     // Clamp the client's claimed press time into the window that has actually
@@ -536,6 +575,13 @@ export class Room {
       Math.max(pressedAt - this.buzzOpenedAt, 0),
       elapsed,
     );
+
+    // This player's buzzer arms late if they spent the count-in pressing it.
+    // The phone holds itself to the same number and shows it counting down, so
+    // by the time this rejects anything the player has already watched it
+    // happen; this is only here to keep an edited client honest.
+    const handicap = this.earlyPresses.get(playerId)?.penaltyMs ?? 0;
+    if (offsetMs < handicap - EARLY_PRESS_SLOP_MS) return;
 
     const before = this.state;
     this.dispatch({ type: "buzz", playerId, offsetMs });
@@ -575,6 +621,10 @@ export class Room {
   private afterTransition(before: GameState, after: GameState): void {
     // The host called for buzzers: run the three-count, then open them.
     if (!before.buzzArming && after.buzzArming) {
+      // Every count-in starts everybody clean. A clue that reopens after a
+      // wrong answer is a fresh race, so a handicap earned on the first one
+      // must not follow anybody into it.
+      this.earlyPresses.clear();
       this.broadcastEvent({ kind: "buzzArming" });
       this.setTimer("buzzArm", BUZZ_ARM_MS, () =>
         this.dispatch({ type: "openBuzzersNow", at: Date.now() }),

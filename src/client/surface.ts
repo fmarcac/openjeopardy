@@ -57,6 +57,16 @@ export interface RenderContext {
     windowMs: number,
     onFrame: (secondsLeft: number, progress: number) => void,
   ): void;
+  /**
+   * Run `fn` once, when a server-clock deadline passes.
+   *
+   * For the rare transition that is *not* driven by a state push: the phone's
+   * early-press handicap ends at an instant only that phone knows, so nothing
+   * arrives from the server to redraw it. One timer, one transition - which is
+   * a different thing from a ticking clock, and does not violate the rule
+   * against those. Torn down on the next rebuild like any ticker.
+   */
+  at(deadline: number | null, fn: () => void): void;
 }
 
 export interface SurfaceOptions {
@@ -67,8 +77,13 @@ export interface SurfaceOptions {
    * changes, so it must cover any local state the render reads - and must *not*
    * cover the running deadlines, which change every frame and are animated by
    * `tick` instead.
+   *
+   * Handed the same context the render gets, so a surface whose *shape* depends
+   * on the clock - the phone, which stops holding a penalised buzzer back at an
+   * instant only it knows - can ask for the time without reaching for the
+   * handle `mountSurface` has not returned yet.
    */
-  signature(view: ClientView): string;
+  signature(view: ClientView, context: RenderContext): string;
   render(view: ClientView, context: RenderContext): Node;
   /** Shown until the first view arrives. */
   placeholder?(): Node;
@@ -120,7 +135,7 @@ export function mountSurface(options: SurfaceOptions): SurfaceHandle {
   function render(): void {
     if (!view) return;
 
-    const signature = options.signature(view);
+    const signature = options.signature(view, context);
     if (signature === built) return;
     built = signature;
 
@@ -168,6 +183,14 @@ export function mountSurface(options: SurfaceOptions): SurfaceHandle {
       context.tick(() =>
         onFrame(clock.remaining(deadline), clock.progress(deadline, windowMs)),
       ),
+    at: (deadline, fn) => {
+      if (deadline === null) return;
+      const timer = setTimeout(
+        fn,
+        Math.max(0, deadline - connection.serverNow()),
+      );
+      tickers.push(() => clearTimeout(timer));
+    },
   };
 
   if (options.placeholder) options.root.replaceChildren(options.placeholder());

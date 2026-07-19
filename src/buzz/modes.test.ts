@@ -11,7 +11,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { ClientView, MeView } from "../shared/views.js";
-import { currentMode, currentPanel, waitingMessage } from "./modes.js";
+import { BUZZ_WINDOW_MS } from "../shared/protocol.js";
+import { armsAt, currentMode, currentPanel, waitingMessage } from "./modes.js";
 
 function view(
   me: Partial<MeView> | null,
@@ -130,6 +131,73 @@ describe("currentMode", () => {
   it("the count-in beats an optimistic send", () => {
     const state = view({}, { buzzArming: true, clue });
     expect(currentMode(state, "c1")).toBe("arming");
+  });
+
+  /*
+   * The early-press handicap, from the button's point of view. The room's
+   * buzzers are live in every one of these; the only question is whether this
+   * particular phone is.
+   */
+  describe("holding a phone back for pressing early", () => {
+    const live = (closesInMs = BUZZ_WINDOW_MS) =>
+      view(
+        { canBuzz: true },
+        { buzzersOpen: true, buzzClosesAt: 10_000 + closesInMs, clue },
+      );
+
+    it("goes straight to open when nothing was spent", () => {
+      expect(currentMode(live(), null, { handicapMs: 0, now: 10_000 })).toBe(
+        "open",
+      );
+    });
+
+    it("holds a phone that is still serving its handicap", () => {
+      expect(currentMode(live(), null, { handicapMs: 500, now: 10_200 })).toBe(
+        "held",
+      );
+    });
+
+    it("opens the moment the handicap is served", () => {
+      expect(currentMode(live(), null, { handicapMs: 500, now: 10_500 })).toBe(
+        "open",
+      );
+    });
+
+    it("never drags a player who already got their buzz away back into waiting", () => {
+      // `sent` outranks `held`: whatever this phone owed, the press landed.
+      expect(currentMode(live(), "c1", { handicapMs: 500, now: 10_200 })).toBe(
+        "sent",
+      );
+    });
+
+    it("does not hold anybody when no clock has been offered", () => {
+      // Callers without a clock get the old two-state answer rather than a
+      // phone stuck amber forever.
+      expect(currentMode(live(), null)).toBe("open");
+    });
+  });
+});
+
+describe("armsAt", () => {
+  it("adds the handicap to the room's open during the count-in", () => {
+    const state = view({}, { buzzArming: true, buzzOpensAt: 5_000 });
+    expect(armsAt(state, 0)).toBe(5_000);
+    expect(armsAt(state, 750)).toBe(5_750);
+  });
+
+  it("recovers the room's open from the close once the buzzers are live", () => {
+    // `buzzOpensAt` is cleared when they actually open, so the only remaining
+    // anchor is the far end of a fixed-length window.
+    const state = view(
+      { canBuzz: true },
+      { buzzersOpen: true, buzzClosesAt: 20_000 },
+    );
+    expect(armsAt(state, 0)).toBe(20_000 - BUZZ_WINDOW_MS);
+    expect(armsAt(state, 250)).toBe(20_000 - BUZZ_WINDOW_MS + 250);
+  });
+
+  it("has no answer when the buzzers are not in play at all", () => {
+    expect(armsAt(view({}), 250)).toBeNull();
   });
 });
 

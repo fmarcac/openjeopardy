@@ -8,6 +8,7 @@
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize, resolve } from "node:path";
+import { createGzip } from "node:zlib";
 
 import { attachGameServer, lanAddress, rewritePrettyUrls } from "./attach.js";
 
@@ -59,13 +60,36 @@ const server = createServer((request, response) => {
       return response.end("Not found");
     }
 
+    const type = MIME[extname(candidate)] ?? "application/octet-stream";
+    const gzip =
+      COMPRESSIBLE.has(extname(candidate)) &&
+      /\bgzip\b/.test(String(request.headers["accept-encoding"] ?? ""));
+
     response.writeHead(200, {
-      "content-type": MIME[extname(candidate)] ?? "application/octet-stream",
+      "content-type": type,
       "cache-control": cacheControl(candidate),
+      ...(gzip ? { "content-encoding": "gzip", vary: "accept-encoding" } : {}),
     });
-    createReadStream(candidate).pipe(response);
+
+    const file = createReadStream(candidate);
+    if (gzip) file.pipe(createGzip()).pipe(response);
+    else file.pipe(response);
   });
 });
+
+/**
+ * What is worth compressing on the way out.
+ *
+ * The JS and CSS are about a third of their size gzipped - Vite prints both
+ * numbers at every build and the server was shipping the larger one. It matters
+ * more here than on the open internet: every phone in the room fetches this at
+ * once, over the same congested party wifi the buzzers are racing on, and it
+ * happens at exactly the moment somebody is trying to join.
+ *
+ * Fonts, images and audio are already compressed formats; running them through
+ * gzip costs CPU and returns nothing.
+ */
+const COMPRESSIBLE = new Set([".html", ".js", ".css", ".json", ".svg"]);
 
 /**
  * Vite fingerprints everything under `assets/`, so those can be cached forever.

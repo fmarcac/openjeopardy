@@ -14,12 +14,28 @@ import {
   ANSWER_WINDOW_MS,
   BUZZ_ARM_MS,
   BUZZ_WINDOW_MS,
+  MAX_EARLY_PENALTY_MS,
 } from "../shared/protocol.js";
 import type { ClientView } from "../shared/views.js";
-import { COPY, type Mode } from "./modes.js";
+import { armsAt, COPY, type Mode } from "./modes.js";
 
 /** The live button, so an early press can be answered without a re-render. */
 let buzzer: HTMLButtonElement | null = null;
+
+/**
+ * The one finger that owns the button.
+ *
+ * A phone reports every finger separately, so a hand flat on the screen used to
+ * fire `pointerdown` five times - five presses, five handicap steps, from one
+ * gesture nobody would describe as spamming. Worse, it was the *fastest* way to
+ * buzz, which is precisely backwards.
+ *
+ * So the button takes one pointer at a time: the first one down owns it until
+ * it lifts, and every other finger is ignored outright - not knocked, not
+ * counted, not sent. Tracked at module scope rather than per-render because the
+ * button is rebuilt underneath a finger that is still on the glass.
+ */
+let holdingPointerId: number | null = null;
 
 /**
  * Acknowledge a press that came too early: a short visual knock, and nothing
@@ -31,6 +47,19 @@ let buzzer: HTMLButtonElement | null = null;
  * during the count-in, felt nothing at all, and reasonably concluded the buzzer
  * was broken. Silence and unresponsiveness look identical from their side.
  */
+/**
+ * Which finger this is. Synthetic events - tests, and the odd assistive tool -
+ * carry no `pointerId`, so they all collapse onto one id rather than each
+ * looking like a fresh finger that the guard would then refuse.
+ */
+function pointerKey(event: PointerEvent): number {
+  return Number.isFinite(event.pointerId) ? event.pointerId : 0;
+}
+
+function releasePointer(event: PointerEvent): void {
+  if (holdingPointerId === pointerKey(event)) holdingPointerId = null;
+}
+
 export function nudgeTooEarly(): void {
   if (!buzzer) return;
   buzzer.classList.remove("buzzer--too-early");
@@ -112,6 +141,7 @@ export function renderBuzzer(
   mode: Mode,
   context: RenderContext,
   onPress: () => void,
+  handicapMs = 0,
 ): HTMLElement {
   const copy = COPY[mode];
   const beatenBy = view.me?.beatenBy ?? "";
@@ -133,9 +163,21 @@ export function renderBuzzer(
       "aria-label": `${copy.label} ${copy.sub}`,
       onpointerdown: (event: PointerEvent) => {
         event.preventDefault();
+        // A second finger on the glass is not a second press.
+        if (holdingPointerId !== null) return;
+        holdingPointerId = pointerKey(event);
         onPress();
       },
+      // Both endings, and `lostpointercapture` besides: a finger that slides
+      // off the button, or a browser that takes the pointer away mid-gesture,
+      // must still release it. A stuck id would leave the buzzer dead for the
+      // rest of the night, which is a far worse bug than the one this fixes.
+      onpointerup: releasePointer,
+      onpointercancel: releasePointer,
+      onlostpointercapture: releasePointer,
       onkeydown: (event: KeyboardEvent) => {
+        // Held keys autorepeat, which is a spam exploit with no thumb involved.
+        if (event.repeat) return;
         if (event.key === " " || event.key === "Enter") {
           event.preventDefault();
           onPress();
@@ -163,12 +205,31 @@ export function renderBuzzer(
     meter.style.setProperty("--fill", String(progress));
 
   if (mode === "arming") {
-    context.countdown(view.buzzOpensAt, BUZZ_ARM_MS, (left, progress) => {
-      // Whole seconds counting down: 3, 2, 1. A player glancing down gets a
-      // number, not a bar they have to interpret.
-      label.textContent = String(Math.max(1, Math.ceil(left)));
-      fill(progress);
-    });
+    // The count-in, plus whatever this phone has added to its own by pressing
+    // during it. Watching the number you are waiting on get *bigger* under your
+    // thumb is the entire explanation of the handicap, delivered at the moment
+    // it is earned and to nobody who did not earn it.
+    context.countdown(
+      armsAt(view, handicapMs) ?? view.buzzOpensAt,
+      BUZZ_ARM_MS + MAX_EARLY_PENALTY_MS,
+      (left, progress) => {
+        // Whole seconds counting down: 3, 2, 1. A player glancing down gets a
+        // number, not a bar they have to interpret.
+        label.textContent = String(Math.max(1, Math.ceil(left)));
+        fill(progress);
+      },
+    );
+  } else if (mode === "held") {
+    // Tenths, not whole seconds. What is left is under two of them, and a
+    // number sitting on "1" for a second reads as frozen.
+    context.countdown(
+      armsAt(view, handicapMs),
+      MAX_EARLY_PENALTY_MS,
+      (left, progress) => {
+        label.textContent = `${left.toFixed(1)}s`;
+        fill(progress);
+      },
+    );
   } else if (mode === "open") {
     context.countdown(view.buzzClosesAt, BUZZ_WINDOW_MS, (_left, progress) =>
       fill(progress),

@@ -15,6 +15,7 @@ import { WebSocket } from "ws";
 import { attachGameServer } from "./attach.js";
 import {
   BUZZ_WINDOW_MS,
+  MAX_EARLY_PENALTY_MS,
   type ClientMessage,
   type ServerMessage,
 } from "../src/shared/protocol.js";
@@ -302,6 +303,58 @@ describe("buzzing over the wire", () => {
 
     expect(phone.events).not.toContain("lockout");
     expect(phone.view.me?.isAnswering).toBe(false);
+  });
+
+  /*
+   * The handicap, enforced at the wire.
+   *
+   * The phone holds itself to the same rule and shows the player the count, so
+   * in a real game this branch never fires. It is here for the client that has
+   * been edited to skip that part.
+   */
+  it("holds back a buzz from a phone that spent the count-in pressing", async () => {
+    const { host, phone } = await setUpGame();
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c0q0" } });
+    host.send({ type: "host", action: { type: "openBuzzers" } });
+    await settle();
+    expect(phone.view.buzzArming).toBe(true);
+
+    // Hammer the button through the count-in. Six presses inside the forgive
+    // window is a quarter second each, capped.
+    for (let i = 0; i < 8; i += 1) phone.send({ type: "earlyBuzz" });
+    await settle();
+
+    host.send({ type: "host", action: { type: "openBuzzersNow" } });
+    await settle();
+
+    // A press the instant the buzzers go live no longer counts for anything.
+    phone.send({ type: "buzz", pressedAt: Date.now() });
+    await settle(220);
+    expect(phone.view.me?.isAnswering).toBe(false);
+
+    // But the clue is not lost - once the handicap is served, the buzzer works
+    // exactly as it always did. Nobody is ever removed from the clue.
+    await settle(MAX_EARLY_PENALTY_MS);
+    phone.send({ type: "buzz", pressedAt: Date.now() });
+    await settle(220);
+    expect(phone.view.me?.isAnswering).toBe(true);
+  });
+
+  it("charges nothing to a phone that pressed early just once", async () => {
+    const { host, phone } = await setUpGame();
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c0q0" } });
+    host.send({ type: "host", action: { type: "openBuzzers" } });
+    await settle();
+
+    // One press during the count-in is eagerness, and costs nothing.
+    phone.send({ type: "earlyBuzz" });
+    await settle();
+
+    host.send({ type: "host", action: { type: "openBuzzersNow" } });
+    await settle();
+    phone.send({ type: "buzz", pressedAt: Date.now() });
+    await settle(220);
+    expect(phone.view.me?.isAnswering).toBe(true);
   });
 
   it("will not accept a buzz claiming to predate the buzzers opening", async () => {

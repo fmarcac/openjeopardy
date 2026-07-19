@@ -8,13 +8,20 @@
  * This module is only the wiring; each screen lives under `scenes/`.
  */
 
-import "@fontsource/big-shoulders-display/700.css";
-import "@fontsource/big-shoulders-display/800.css";
-import "@fontsource/big-shoulders-display/900.css";
-import "@fontsource/bitter/600.css";
-import "@fontsource/bitter/700.css";
-import "@fontsource/ibm-plex-mono/400.css";
-import "@fontsource/caveat/600.css";
+import "@fontsource/big-shoulders-display/latin-700.css";
+import "@fontsource/big-shoulders-display/latin-ext-700.css";
+import "@fontsource/big-shoulders-display/latin-800.css";
+import "@fontsource/big-shoulders-display/latin-ext-800.css";
+import "@fontsource/big-shoulders-display/latin-900.css";
+import "@fontsource/big-shoulders-display/latin-ext-900.css";
+import "@fontsource/bitter/latin-600.css";
+import "@fontsource/bitter/latin-ext-600.css";
+import "@fontsource/bitter/latin-700.css";
+import "@fontsource/bitter/latin-ext-700.css";
+import "@fontsource/ibm-plex-mono/latin-400.css";
+import "@fontsource/ibm-plex-mono/latin-ext-400.css";
+import "@fontsource/caveat/latin-600.css";
+import "@fontsource/caveat/latin-ext-600.css";
 import "../styles/tokens.css";
 import "./board.css";
 

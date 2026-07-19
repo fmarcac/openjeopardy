@@ -21,6 +21,15 @@ export type ClientMessage =
   | { type: "ping"; sentAt: number }
   /** `pressedAt` is already converted to server time by the client's clock sync. */
   | { type: "buzz"; pressedAt: number }
+  /**
+   * A press that landed during the count-in, before the buzzers were live.
+   *
+   * Carries no timestamp on purpose: the handicap prices the *rate* of pressing,
+   * so the server times it by arrival and there is nothing for a client to lie
+   * about. Sent only while arming - a press with no clue up is not worth a
+   * packet.
+   */
+  | { type: "earlyBuzz" }
   /** Sent by the board on behalf of a player seated at its keyboard. */
   | { type: "keyboardBuzz"; playerId: string; pressedAt: number }
   | { type: "submitWager"; amount: number }
@@ -96,6 +105,12 @@ export type GameEvent =
 // everything that crosses the wire.
 
 export {
+  applyEarlyPress,
+  EARLY_PRESS_FORGIVE_MS,
+  EARLY_PRESS_PENALTY_MS,
+  EARLY_PRESS_SLOP_MS,
+  MAX_EARLY_PENALTY_MS,
+  NO_EARLY_PRESSES,
   ANSWER_WINDOW_MS,
   BUZZ_ARM_MS,
   BUZZ_GRACE_MS,
@@ -103,4 +118,5 @@ export {
   FINAL_THINK_MS,
 } from "./rules.js";
 
+export type { EarlyPressTally } from "./rules.js";
 export type { GameState };

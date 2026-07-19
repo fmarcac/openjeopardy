@@ -7,6 +7,7 @@
  * rule, and it is the only thing that decides what the player sees.
  */
 
+import { BUZZ_WINDOW_MS } from "../shared/protocol.js";
 import type { ClientView } from "../shared/views.js";
 
 export type Mode =
@@ -14,6 +15,8 @@ export type Mode =
   | "ready"
   | "arming"
   | "open"
+  /** Live for the room, but not yet for this phone - see `armsAt`. */
+  | "held"
   | "sent"
   | "won"
   | "beaten"
@@ -33,16 +36,42 @@ export const COPY: Record<Mode, { label: string; sub: string }> = {
   won: { label: "YOUR TURN", sub: "Say it out loud" },
   beaten: { label: "", sub: "got in first" },
   locked: { label: "Locked out", sub: "Sit this clue out" },
+  // The label is the handicap counting down, written by the ticker. The reason
+  // is spelled out rather than implied: a player who is still waiting while the
+  // room's buzzers are already gold is owed a sentence explaining why.
+  held: { label: "", sub: "You pressed early  -  hold on" },
 };
+
+/**
+ * When *this* phone's buzzer arms, on the server's clock.
+ *
+ * The room's own open is `buzzOpensAt` while the count-in runs, and afterwards
+ * has to be recovered from the close - the window is a fixed length, so it is
+ * `buzzClosesAt - BUZZ_WINDOW_MS`. Deriving it beats carrying a third deadline:
+ * the handicap moves this one phone only, so nothing new is projected per
+ * player and nothing new has to be kept out of `viewSignature`.
+ */
+export function armsAt(view: ClientView, handicapMs: number): number | null {
+  const roomOpensAt =
+    view.buzzOpensAt ??
+    (view.buzzClosesAt === null ? null : view.buzzClosesAt - BUZZ_WINDOW_MS);
+  return roomOpensAt === null ? null : roomOpensAt + handicapMs;
+}
 
 /**
  * `sentForClueId` is the clue this phone has already buzzed on, tracked locally
  * so the button reacts to a press immediately rather than waiting for the
  * server to agree.
+ *
+ * `held` is this phone's own early-press handicap and the current time in the
+ * server's frame. Also local: the handicap is derived on the phone from the
+ * same shared rule the room applies, so it needs no round trip and costs no
+ * broadcast. Omitted by callers that do not have a clock.
  */
 export function currentMode(
   view: ClientView,
   sentForClueId: string | null,
+  held?: { handicapMs: number; now: number },
 ): Mode {
   const me = view.me;
   if (!me) return "standby";
@@ -51,7 +80,13 @@ export function currentMode(
   if (me.beatenBy) return "beaten";
   if (view.buzzArming) return "arming";
   if (sentForClueId !== null && sentForClueId === view.clue?.id) return "sent";
-  if (me.canBuzz) return "open";
+  if (me.canBuzz) {
+    // The room is live but this phone is still serving what it spent on the
+    // count-in. Ranked below `sent` so a player who got their buzz away is
+    // never dragged back into waiting.
+    const arms = held && held.handicapMs > 0 ? armsAt(view, held.handicapMs) : null;
+    return arms !== null && held!.now < arms ? "held" : "open";
+  }
   if (view.phase === "clue") return "ready";
   return "standby";
 }

@@ -30,6 +30,88 @@ export const BUZZ_WINDOW_MS = 10_000;
 export const BUZZ_GRACE_MS = 150;
 /** How long the player who rang in has to answer. */
 export const ANSWER_WINDOW_MS = 25_000;
+
+// --- The early-press handicap ------------------------------------------------
+
+/**
+ * Hammering the button through the count-in was the strongest strategy on the
+ * phone. Whoever happened to be mid-jab when the buzzers went live won, and
+ * their reaction time never entered into it - which is the one thing the buzzer
+ * is supposed to measure.
+ *
+ * The fix has to survive being argued about at a party, so it is built to be
+ * *seen coming*: an extra press during the count-in pushes back **your own**
+ * buzzer, and the number you are already watching count down gets bigger as you
+ * do it. Nobody is ever told after the fact that a press they made did not
+ * count. Three properties make it hard to complain about:
+ *
+ *   - **The first press is always free.** Pressing once early is what an eager
+ *     player does, not what a cheat does, and it costs nothing.
+ *   - **It is a rate, not a tally.** Wait `EARLY_PRESS_FORGIVE_MS` and you get a
+ *     step back. Two impatient taps a second apart are free; eight in a second
+ *     are not. Only the actual exploit is priced.
+ *   - **It is capped, and it never removes you from the clue.** At worst you
+ *     start `MAX_EARLY_PENALTY_MS` late into a ten-second window. You always get
+ *     to play; you just do not get to skip your own reflexes.
+ *
+ * A quarter second is the same handicap the real show gives for ringing in
+ * early, which is a decent argument to have already won.
+ */
+export const EARLY_PRESS_PENALTY_MS = 250;
+/** Quiet long enough to hand one step back - the line between eager and spam. */
+export const EARLY_PRESS_FORGIVE_MS = 750;
+/** The worst it can ever get. A tenth of the window is still a whole window. */
+export const MAX_EARLY_PENALTY_MS = 1_500;
+/**
+ * Slack allowed when the server enforces the handicap.
+ *
+ * The phone holds itself to the same rule and will not send until its own
+ * handicap is served, so the server's check is a backstop against a modified
+ * client rather than the thing players actually feel. Clock sync is good to a
+ * few milliseconds but not exact, and rejecting an honest press that landed
+ * 2ms early would be exactly the silent, unexplainable loss this whole design
+ * exists to avoid. Far below a human reaction time, so it buys nothing.
+ */
+export const EARLY_PRESS_SLOP_MS = 30;
+
+/** What one player has spent pressing early, within one count-in. */
+export interface EarlyPressTally {
+  readonly penaltyMs: number;
+  readonly lastPressAt: number | null;
+}
+
+export const NO_EARLY_PRESSES: EarlyPressTally = {
+  penaltyMs: 0,
+  lastPressAt: null,
+};
+
+/**
+ * Fold one early press into a tally. Pure, and deliberately shared: the phone
+ * runs it to show the player what they are doing to themselves *as* they do it,
+ * and the room runs it to decide when that phone's buzzer actually arms. Both
+ * sides reaching the same number from the same rule is what keeps the screen
+ * honest.
+ */
+export function applyEarlyPress(
+  tally: EarlyPressTally,
+  at: number,
+): EarlyPressTally {
+  const quiet = tally.lastPressAt === null ? Infinity : at - tally.lastPressAt;
+  // Waited it out: this press is free, and one earlier step is handed back.
+  if (quiet >= EARLY_PRESS_FORGIVE_MS) {
+    return {
+      penaltyMs: Math.max(0, tally.penaltyMs - EARLY_PRESS_PENALTY_MS),
+      lastPressAt: at,
+    };
+  }
+  return {
+    penaltyMs: Math.min(
+      MAX_EARLY_PENALTY_MS,
+      tally.penaltyMs + EARLY_PRESS_PENALTY_MS,
+    ),
+    lastPressAt: at,
+  };
+}
 /** The Final Jeopardy! think cue. */
 export const FINAL_THINK_MS = 30_000;
 

@@ -11,11 +11,16 @@
  * it looks in `buzzer.ts`, and everything else on the screen in `panels.ts`.
  */
 
-import "@fontsource/big-shoulders-display/800.css";
-import "@fontsource/big-shoulders-display/900.css";
-import "@fontsource/bitter/600.css";
-import "@fontsource/ibm-plex-mono/400.css";
-import "@fontsource/caveat/600.css";
+import "@fontsource/big-shoulders-display/latin-800.css";
+import "@fontsource/big-shoulders-display/latin-ext-800.css";
+import "@fontsource/big-shoulders-display/latin-900.css";
+import "@fontsource/big-shoulders-display/latin-ext-900.css";
+import "@fontsource/bitter/latin-600.css";
+import "@fontsource/bitter/latin-ext-600.css";
+import "@fontsource/ibm-plex-mono/latin-400.css";
+import "@fontsource/ibm-plex-mono/latin-ext-400.css";
+import "@fontsource/caveat/latin-600.css";
+import "@fontsource/caveat/latin-ext-600.css";
 import "../styles/tokens.css";
 import "./buzz.css";
 
@@ -23,9 +28,14 @@ import { audio } from "../audio/cues.js";
 import { h } from "../client/dom.js";
 import { mountSurface, type RenderContext } from "../client/surface.js";
 import { startTheme } from "../client/theme.js";
+import {
+  applyEarlyPress,
+  NO_EARLY_PRESSES,
+  type EarlyPressTally,
+} from "../shared/protocol.js";
 import type { ClientView } from "../shared/views.js";
 import { nudgeTooEarly, renderBuzzer } from "./buzzer.js";
-import { currentMode, currentPanel, waitingMessage } from "./modes.js";
+import { armsAt, currentMode, currentPanel, waitingMessage } from "./modes.js";
 import {
   renderFinalResponse,
   renderHeader,
@@ -44,35 +54,72 @@ startTheme();
 /** Set the instant we send a buzz, so the button reacts before the server replies. */
 let buzzSentForClue: string | null = null;
 let online = false;
+/**
+ * What this phone has spent pressing during the current count-in.
+ *
+ * Kept here rather than read off the view on purpose. The rule is pure and
+ * shared (`applyEarlyPress`), so the phone reaches the same number the room
+ * does without a round trip - which means the handicap can be *shown* the
+ * instant it is earned, and costs the room no broadcast per tap. If a packet
+ * goes missing the server's copy is the smaller of the two, so the error can
+ * only ever run in the player's favour.
+ */
+let earlyPresses: EarlyPressTally = NO_EARLY_PRESSES;
 
 document.addEventListener("pointerdown", () => audio.unlock(), { once: true });
 
 function press(view: ClientView, context: RenderContext, redraw: () => void) {
   return () => {
     if (!view.clue) return;
+    const now = context.serverNow();
 
-    // Not live yet. The press costs nothing and makes no sound, but it must
-    // still be answered - see `nudgeTooEarly`.
-    if (!view.me?.canBuzz) return nudgeTooEarly();
+    if (!view.me?.canBuzz) {
+      // A press during the count-in is what the handicap prices. Anywhere else
+      // - a clue on screen the host has not called yet - the button is inert
+      // and costs nothing, so it is not worth a packet either.
+      if (view.buzzArming) {
+        const before = earlyPresses.penaltyMs;
+        earlyPresses = applyEarlyPress(earlyPresses, now);
+        context.send({ type: "earlyBuzz" });
+        // Redraw only when the number actually moved, so the count-in the
+        // player is watching visibly grows. Doing it on every tap would rebuild
+        // the button under a thumb that is still on it - which is the one thing
+        // this app does not do to a live control.
+        if (earlyPresses.penaltyMs !== before) redraw();
+      }
+      return nudgeTooEarly();
+    }
+
+    // Live for the room, but this phone is still serving its handicap. Treated
+    // exactly like any other too-early press: knocked, never sent, and never
+    // charged again - one mistimed jab must not spiral into losing the clue.
+    const arms = armsAt(view, earlyPresses.penaltyMs);
+    if (arms !== null && now < arms) return nudgeTooEarly();
 
     // Stamp the press against the server's clock, not this phone's, so a slow
     // connection costs nothing.
-    context.send({ type: "buzz", pressedAt: context.serverNow() });
+    context.send({ type: "buzz", pressedAt: now });
     buzzSentForClue = view.clue.id;
     redraw();
   };
+}
+
+/** This phone's own handicap, and the clock to judge it against. */
+function held(context: RenderContext) {
+  return { handicapMs: earlyPresses.penaltyMs, now: context.serverNow() };
 }
 
 /**
  * Everything that changes the shape of the screen, and nothing that merely
  * ticks. Deadlines are animated in place, so they must stay out of this.
  */
-function signature(view: ClientView): string {
+function signature(view: ClientView, context: RenderContext): string {
   const me = view.me;
   if (!me) return `join|${view.roomCode}|${online}`;
   return [
     currentPanel(view),
-    currentMode(view, buzzSentForClue),
+    currentMode(view, buzzSentForClue, held(context)),
+    earlyPresses.penaltyMs,
     me.beatenBy ?? "",
     me.score,
     me.name,
@@ -102,16 +149,25 @@ function render(view: ClientView, context: RenderContext): Node {
     case "waiting":
       frame.append(renderWaiting(waitingMessage(view)!));
       break;
-    case "buzzer":
+    case "buzzer": {
+      const mode = currentMode(view, buzzSentForClue, held(context));
       frame.append(
         renderBuzzer(
           view,
-          currentMode(view, buzzSentForClue),
+          mode,
           context,
           press(view, context, () => phone.refresh()),
+          earlyPresses.penaltyMs,
         ),
       );
+      // Nothing arrives from the server when a handicap runs out - the room
+      // went live a moment ago and has no idea this phone is still waiting. So
+      // wake once, at that instant, and let the button turn gold.
+      if (mode === "held") {
+        context.at(armsAt(view, earlyPresses.penaltyMs), () => phone.refresh());
+      }
       break;
+    }
   }
 
   frame.append(renderStatus(view, online));
@@ -128,6 +184,12 @@ const phone = mountSurface({
   onView: (next, previous) => {
     // A new clue clears the local "I already buzzed" flag.
     if (next.clue?.id !== previous?.clue?.id) buzzSentForClue = null;
+    // Every count-in starts clean, matching what the room does. A clue that
+    // reopens after a wrong answer is a fresh race, and a handicap that
+    // followed a player into it would be being charged twice for one mistake.
+    if (next.buzzArming && !previous?.buzzArming) {
+      earlyPresses = NO_EARLY_PRESSES;
+    }
   },
   onStatus: (status, { refresh }) => {
     online = status === "open";

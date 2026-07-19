@@ -3,8 +3,13 @@ import { describe, expect, it } from "vitest";
 import { parseGame, type Game } from "./schema.js";
 import {
   ANSWER_WINDOW_MS,
+  applyEarlyPress,
   BUZZ_ARM_MS,
   BUZZ_WINDOW_MS,
+  EARLY_PRESS_FORGIVE_MS,
+  EARLY_PRESS_PENALTY_MS,
+  MAX_EARLY_PENALTY_MS,
+  NO_EARLY_PRESSES,
   dailyDoubleWagerBounds,
   finalRevealOrder,
   finalWagerBounds,
@@ -1099,5 +1104,66 @@ describe("losing the board on your own pick", () => {
       { type: "backToBoard", nextPickerId: "b" },
     );
     expect(state.controlPlayerId).toBe("a");
+  });
+});
+
+/**
+ * The early-press handicap.
+ *
+ * This is the rule most likely to be argued about at a party, so the tests are
+ * written as the arguments themselves: the eager player must not be charged,
+ * the spammer must be, and nobody may ever be removed from the clue entirely.
+ */
+describe("the early-press handicap", () => {
+  /** Press `count` times, `gapMs` apart, and report what it cost. */
+  const spam = (count: number, gapMs: number, from = 1_000): number => {
+    let tally = NO_EARLY_PRESSES;
+    for (let i = 0; i < count; i += 1) {
+      tally = applyEarlyPress(tally, from + i * gapMs);
+    }
+    return tally.penaltyMs;
+  };
+
+  it("charges nothing for the first press", () => {
+    // Pressing once during the count-in is eagerness, not cheating.
+    expect(spam(1, 0)).toBe(0);
+  });
+
+  it("charges nothing for taps spaced further apart than the forgive window", () => {
+    expect(spam(4, EARLY_PRESS_FORGIVE_MS)).toBe(0);
+  });
+
+  it("charges every tap that lands inside the forgive window", () => {
+    expect(spam(2, 50)).toBe(EARLY_PRESS_PENALTY_MS);
+    expect(spam(4, 50)).toBe(EARLY_PRESS_PENALTY_MS * 3);
+  });
+
+  it("caps the handicap however long the spamming goes on", () => {
+    // The cap is the promise that you are never removed from the clue: the
+    // worst case is a late start inside a window that is still ten seconds long.
+    expect(spam(500, 20)).toBe(MAX_EARLY_PENALTY_MS);
+    expect(MAX_EARLY_PENALTY_MS).toBeLessThan(BUZZ_WINDOW_MS);
+  });
+
+  it("hands a step back for every quiet stretch, so it is a rate and not a tally", () => {
+    let tally = NO_EARLY_PRESSES;
+    for (let i = 0; i < 4; i += 1) tally = applyEarlyPress(tally, 1_000 + i * 50);
+    expect(tally.penaltyMs).toBe(EARLY_PRESS_PENALTY_MS * 3);
+
+    // Stop pressing, and the next press is free *and* refunds a step.
+    tally = applyEarlyPress(tally, 1_150 + EARLY_PRESS_FORGIVE_MS);
+    expect(tally.penaltyMs).toBe(EARLY_PRESS_PENALTY_MS * 2);
+  });
+
+  it("never goes negative, however patient the player is", () => {
+    let tally = NO_EARLY_PRESSES;
+    for (let i = 0; i < 10; i += 1) {
+      tally = applyEarlyPress(tally, 1_000 + i * EARLY_PRESS_FORGIVE_MS * 2);
+    }
+    expect(tally.penaltyMs).toBe(0);
+  });
+
+  it("still leaves a fully-spammed player most of the buzz window", () => {
+    expect(BUZZ_WINDOW_MS - MAX_EARLY_PENALTY_MS).toBeGreaterThan(8_000);
   });
 });

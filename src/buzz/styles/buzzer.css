@@ -126,6 +126,44 @@
 }
 
 /*
+ * Live for the room, still counting for you: the early-press handicap.
+ *
+ * It reads as the count-in and nothing like the buzzer - same amber, same big
+ * tabular number - because that is exactly what it is, a count-in this player
+ * moved. Deliberately *not* a red or a lockout colour: nothing has been taken
+ * away, and a punishing colour would invite the argument the whole mechanic is
+ * built to avoid. It also does not pulse; the count-in's per-second step would
+ * be wrong on a number ticking in tenths.
+ *
+ * The one visible difference from `--arming` is the hatching, which says "this
+ * is not the same wait everybody else is having".
+ */
+.buzzer--held {
+  color: var(--text-on-accent);
+  background-color: var(--amber);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgb(0 0 0 / 0.11) 0 0.9rem,
+    transparent 0.9rem 1.8rem
+  );
+}
+
+.buzzer--held .buzzer__label {
+  font-size: clamp(4rem, 26vmin, 12rem);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The sub-label carries the reason, so it must not sit at label opacity. */
+.buzzer--held .buzzer__sub {
+  opacity: 1;
+  font-weight: 600;
+}
+
+.buzzer--held .buzzer__meter {
+  background: rgb(0 0 0 / 0.35);
+}
+
+/*
  * Live. The single brightest thing the phone ever shows, so that a player whose
  * eyes are on the television sees it happen at the edge of vision.
  */
