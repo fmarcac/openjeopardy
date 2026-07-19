@@ -8,6 +8,11 @@
  */
 
 import { BUZZ_WINDOW_MS } from "../shared/protocol.js";
+import {
+  isRevealPhase,
+  isWagerPhase,
+  isWritingPhase,
+} from "../shared/rules.js";
 import type { ClientView } from "../shared/views.js";
 
 export type Mode =
@@ -138,11 +143,11 @@ export function waitingMessage(view: ClientView): string | null {
   if (!me) return null;
 
   const writing =
-    view.phase === "finalClue" || view.phase === "dailyDoubleClue";
+    isWritingPhase(view.phase);
   const wagering =
-    view.phase === "finalWager" || view.phase === "dailyDoubleWager";
+    isWagerPhase(view.phase);
   const revealing =
-    view.phase === "finalReveal" || view.phase === "dailyDoubleReveal";
+    isRevealPhase(view.phase);
 
   if (writing && me.finalResponse !== undefined) return "Locked in";
   if (wagering && me.wager !== undefined) return "Wager is in";

@@ -1,13 +1,16 @@
 /** The end of the game: the round card, Final Jeopardy!, and the scores. */
 
 import { h } from "../../client/dom.js";
-import { money } from "../../client/format.js";
+import { byId, byStanding, money } from "../../client/format.js";
 import {
   dailyDoubleWagerBounds,
   finalWagerBounds,
+  isReadingWritten,
+  isWagerPhase,
+  isWritingPhase,
 } from "../../shared/rules.js";
 import type { ClientView } from "../../shared/views.js";
-import { allWagersIn, isReadingWritten } from "../selectors.js";
+import { allWagersIn } from "../selectors.js";
 import {
   carryOn,
   actions,
@@ -160,7 +163,7 @@ export function renderWritten(cockpit: Cockpit): HTMLElement {
   }
 
   // --- Wagering -------------------------------------------------------------
-  if (view.phase === "finalWager" || view.phase === "dailyDoubleWager") {
+  if (isWagerPhase(view.phase)) {
     container.append(
       eyebrow("Wagers"),
       waitingOn(
@@ -225,7 +228,7 @@ export function renderWritten(cockpit: Cockpit): HTMLElement {
   }
 
   // --- Writing --------------------------------------------------------------
-  if (view.phase === "finalClue" || view.phase === "dailyDoubleClue") {
+  if (isWritingPhase(view.phase)) {
     container.append(
       waitingOn(
         field,
@@ -244,9 +247,7 @@ export function renderWritten(cockpit: Cockpit): HTMLElement {
   }
 
   // --- Revealing ------------------------------------------------------------
-  const spotlight = view.players.find(
-    (player) => player.id === written.spotlightPlayerId,
-  );
+  const spotlight = byId(view.players, written.spotlightPlayerId);
 
   if (spotlight) {
     container.append(
@@ -291,7 +292,7 @@ export function renderWritten(cockpit: Cockpit): HTMLElement {
 }
 
 export function renderPodium({ view, act }: Cockpit): HTMLElement {
-  const ranked = [...view.players].sort((a, b) => b.score - a.score);
+  const ranked = byStanding(view.players);
   return h(
     "div",
     { class: "setup" },

@@ -19,6 +19,9 @@ import {
   revealOrder,
   finalWagerBounds,
   isFinalEligible,
+  isRevealPhase,
+  isWagerPhase,
+  isWritingPhase,
   isWrittenPhase,
   writtenKind,
   type GameState,
@@ -274,7 +277,7 @@ function revealedWriters(state: GameState): Set<string> {
   const order = revealOrder(state);
   // The spotlighted player counts as revealed - the board is showing them now.
   const upTo =
-    state.phase === "finalReveal" || state.phase === "dailyDoubleReveal"
+    isRevealPhase(state.phase)
       ? state.revealCount + 1
       : order.length;
   return new Set(order.slice(0, upTo).map((player) => player.id));
@@ -288,7 +291,11 @@ function revealedWriters(state: GameState): Set<string> {
  * ranked, including players in the red - the point is to know where you stand.
  */
 function ranks(state: GameState): Map<string, number> {
-  const ordered = [...state.players].sort((a, b) => b.score - a.score);
+  // Ties broken by name, the same way the reducer freezes a written field -
+  // otherwise a tie ranks differently here than it draws on the podium.
+  const ordered = [...state.players].sort(
+    (a, b) => b.score - a.score || a.name.localeCompare(b.name),
+  );
   const places = new Map<string, number>();
   let place = 0;
   let previousScore: number | null = null;
@@ -475,16 +482,14 @@ function projectWritten(
 
   const order = revealOrder(state);
   const revealing =
-    state.phase === "finalReveal" || state.phase === "dailyDoubleReveal";
+    isRevealPhase(state.phase);
 
   // The clue itself appears on phones too - players type their response there,
   // and glancing between a phone and a screen for thirty seconds is a bad
   // thirty seconds. Not before the wagers are in, though: a wager placed after
   // seeing the question is not a wager.
   const wagering =
-    state.phase === "finalWager" ||
-    state.phase === "dailyDoubleWager" ||
-    state.phase === "dailyDoubleBuzz";
+    isWagerPhase(state.phase) || state.phase === "dailyDoubleBuzz";
   const showText =
     surface === "host" ||
     (!wagering && (surface === "board" || surface === "buzz"));
@@ -600,7 +605,7 @@ function projectMe(
     isFinalist: isWrittenPhase(state.phase) ? inField : isFinalEligible(player),
     inWrittenRound: inField,
     awaitingFinalResponse:
-      (state.phase === "finalClue" || state.phase === "dailyDoubleClue") &&
+      isWritingPhase(state.phase) &&
       inField &&
       state.writtenResponses[player.id] === undefined,
   };

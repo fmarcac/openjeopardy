@@ -9,8 +9,9 @@
  */
 
 import { h } from "../../client/dom.js";
-import { money } from "../../client/format.js";
-import { PICK_WINDOW_MS } from "../../shared/rules.js";
+import { bindCountdown } from "../../client/countdown.js";
+import { renderBoardGrid } from "../../client/grid.js";
+import { PICK_WARNING_MS, PICK_WINDOW_MS } from "../../shared/rules.js";
 import { BINDINGS, hint as bindingHint } from "../input.js";
 import { eyebrow } from "../ui.js";
 import type { Cockpit } from "../ui.js";
@@ -19,43 +20,22 @@ export function renderPicker({ view, act, selection }: Cockpit): HTMLElement {
   const board = view.board;
   if (!board) return h("div");
 
-  const rows = board.categories[0]?.tiles.length ?? 5;
-  const picker = h("div", {
-    class: "picker",
-    style: {
-      gridTemplateColumns: `repeat(${board.categories.length}, minmax(0, 1fr))`,
-    },
+  return renderBoardGrid({
+    block: "picker",
+    categories: board.categories,
+    onPick: (tile) => act({ type: "pickClue", clueId: tile.id }),
+    decorate: (tile, { column, row }) => ({
+      classes: [
+        tile.dailyDouble && !tile.played && "picker__cell--dd",
+        // Where a controller's D-pad is pointing. Only drawn once a pad has
+        // actually moved it, so a mouse-and-keyboard host never sees it.
+        selection?.column === column &&
+          selection?.row === row &&
+          "picker__cell--selected",
+      ],
+      title: tile.clue ?? "",
+    }),
   });
-
-  for (const category of board.categories) {
-    picker.append(h("div", { class: "picker__head", text: category.name }));
-  }
-
-  for (let row = 0; row < rows; row += 1) {
-    for (const [column, category] of board.categories.entries()) {
-      const tile = category.tiles[row];
-      if (!tile) continue;
-      picker.append(
-        h("button", {
-          class: [
-            "picker__cell",
-            tile.dailyDouble && !tile.played && "picker__cell--dd",
-            // Where a controller's D-pad is pointing. Only drawn once a pad has
-            // actually moved it, so a mouse-and-keyboard host never sees it.
-            selection?.column === column &&
-              selection?.row === row &&
-              "picker__cell--selected",
-          ],
-          text: tile.played ? "" : money(tile.value),
-          disabled: tile.played,
-          title: tile.clue ?? "",
-          onclick: () => act({ type: "pickClue", clueId: tile.id }),
-        }),
-      );
-    }
-  }
-
-  return picker;
 }
 
 /**
@@ -78,11 +58,16 @@ export function renderPickPrompt(cockpit: Cockpit): HTMLElement {
     const value = h("div", { class: "clock__value", text: "" });
     const fill = h("div", { class: "clock__fill" });
     clock.append(value, h("div", { class: "clock__bar" }, fill));
-    context.countdown(view.pickDueAt, PICK_WINDOW_MS, (left, progress) => {
-      value.textContent = `${left.toFixed(1)}s`;
-      clock.classList.toggle("clock--urgent", left < 4);
-      fill.style.setProperty("--fill", String(progress));
-    });
+    bindCountdown(
+      context,
+      { value, fill, urgentTarget: clock, urgentClass: "clock--urgent" },
+      {
+        deadline: view.pickDueAt,
+        windowMs: PICK_WINDOW_MS,
+        expired: "Passing it on",
+        urgentAt: PICK_WARNING_MS / 1000,
+      },
+    );
   }
 
   return h(

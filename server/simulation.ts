@@ -19,6 +19,7 @@ import {
   currentRound,
   dailyDoubleWagerBounds,
   finalWagerBounds,
+  isWritingPhase,
 } from "../src/shared/rules.js";
 
 /** What the simulation is allowed to do to the room. */
@@ -173,7 +174,7 @@ export class Simulation {
     if (
       before.finalDueAt === null &&
       after.finalDueAt !== null &&
-      (after.phase === "finalClue" || after.phase === "dailyDoubleClue")
+      isWritingPhase(after.phase)
     )
       this.answerFinal(after);
 

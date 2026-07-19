@@ -262,7 +262,10 @@ export function isWritingPhase(phase: Phase): boolean {
  * and a phase that differs only in whether a clock is running is two names for
  * one screen.
  */
-export function isReadingWritten(state: GameState): boolean {
+export function isReadingWritten(state: {
+  readonly phase: Phase;
+  readonly finalDueAt: number | null;
+}): boolean {
   return isWritingPhase(state.phase) && state.finalDueAt === null;
 }
 
@@ -457,7 +460,7 @@ export function isRoundComplete(state: GameState): boolean {
   return state.playedClueIds.length >= total;
 }
 
-export function hasNextRound(state: GameState): boolean {
+function hasNextRound(state: GameState): boolean {
   return state.game !== null && state.roundIndex + 1 < state.game.rounds.length;
 }
 

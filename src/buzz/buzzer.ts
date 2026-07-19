@@ -9,6 +9,8 @@
 import { audio } from "../audio/cues.js";
 import { vibrate } from "../client/clock.js";
 import { arrivals, h, isNew } from "../client/dom.js";
+import { bindCountdown } from "../client/countdown.js";
+import { place } from "../client/format.js";
 import type { RenderContext } from "../client/surface.js";
 import {
   ANSWER_WINDOW_MS,
@@ -69,9 +71,6 @@ export function nudgeTooEarly(): void {
   buzzer.classList.add("buzzer--too-early");
 }
 
-const PLACE = ["1st", "2nd", "3rd"] as const;
-const place = (index: number) => PLACE[index] ?? `${index + 1}th`;
-
 /**
  * How this player did on the buzz, on their own phone.
  *
@@ -108,7 +107,8 @@ function renderRace(view: ClientView, mode: Mode): HTMLElement | null {
     h(
       "div",
       { class: "race__headline" },
-      h("span", { class: "race__place", text: place(index) }),
+      // `index` is zero-based here; `place` speaks in finishing positions.
+      h("span", { class: "race__place", text: place(index + 1) }),
       h("span", {
         class: "race__time",
         text: `${Math.round(mine.offsetMs)}ms`,
@@ -229,50 +229,69 @@ export function renderBuzzer(
   if (mode === "won" && entering) vibrate([60, 50, 60, 50, 180]);
   if (mode === "locked" && entering) vibrate(220);
 
-  const fill = (progress: number) =>
-    meter.style.setProperty("--fill", String(progress));
+  /*
+   * Whichever clock this state is subject to, written into the button itself.
+   *
+   * The number is the label or the sub-label rather than a subtree of its own -
+   * the button is the whole screen, and a clock beside it would be a rival. So
+   * these bind to nodes that already exist instead of building any.
+   *
+   * `urgentAt: 0` throughout: the button already carries its state in colour,
+   * and a red number on a gold field would be saying the same thing twice.
+   */
+  const clock = (nodes: { value: HTMLElement }, options: Parameters<typeof bindCountdown>[2]) =>
+    bindCountdown(context, { ...nodes, fill: meter }, { urgentAt: 0, ...options });
 
   if (mode === "arming") {
     // The count-in, plus whatever this phone has added to its own by pressing
     // during it. Watching the number you are waiting on get *bigger* under your
     // thumb is the entire explanation of the handicap, delivered at the moment
     // it is earned and to nobody who did not earn it.
-    context.countdown(
-      armsAt(view, handicapMs) ?? view.buzzOpensAt,
-      BUZZ_ARM_MS + MAX_EARLY_PENALTY_MS,
-      (left, progress) => {
+    clock(
+      { value: label },
+      {
+        deadline: armsAt(view, handicapMs) ?? view.buzzOpensAt,
+        windowMs: BUZZ_ARM_MS + MAX_EARLY_PENALTY_MS,
         // Whole seconds counting down: 3, 2, 1. A player glancing down gets a
         // number, not a bar they have to interpret.
-        label.textContent = String(Math.max(1, Math.ceil(left)));
-        fill(progress);
+        format: (left) => String(Math.max(1, Math.ceil(left))),
+        expired: "1",
       },
     );
   } else if (mode === "held") {
     // Tenths, not whole seconds. What is left is under two of them, and a
     // number sitting on "1" for a second reads as frozen.
-    context.countdown(
-      armsAt(view, handicapMs),
-      MAX_EARLY_PENALTY_MS,
-      (left, progress) => {
-        label.textContent = `${left.toFixed(1)}s`;
-        fill(progress);
+    clock(
+      { value: label },
+      {
+        deadline: armsAt(view, handicapMs),
+        windowMs: MAX_EARLY_PENALTY_MS,
+        expired: "0.0s",
       },
     );
   } else if (mode === "open") {
     // The bar alone was not a clock. Ten seconds is long enough that a player
     // cannot tell four from eight by looking at it, and the number is the
     // difference between hurrying and assuming there is time.
-    context.countdown(view.buzzClosesAt, BUZZ_WINDOW_MS, (left, progress) => {
-      sub.textContent = left > 0 ? `${left.toFixed(1)}s` : "Closing";
-      fill(progress);
-    });
+    clock(
+      { value: sub },
+      {
+        deadline: view.buzzClosesAt,
+        windowMs: BUZZ_WINDOW_MS,
+        expired: "Closing",
+      },
+    );
   } else if (mode === "won") {
-    context.countdown(view.answerDueAt, ANSWER_WINDOW_MS, (left, progress) => {
-      sub.textContent =
-        left > 0 ? `${left.toFixed(1)}s - say it out loud` : "Out of time";
-      fill(progress);
-    });
-  } else if (mode === "beaten" || mode === "locked") {
+    clock(
+      { value: sub },
+      {
+        deadline: view.answerDueAt,
+        windowMs: ANSWER_WINDOW_MS,
+        format: (left) => `${left.toFixed(1)}s - say it out loud`,
+        expired: "Out of time",
+      },
+    );
+  } else if (mode === "beaten" || mode === "locked" || mode === "queue" || mode === "queued") {
     /*
      * Somebody else's clock, on the phone of somebody who is out of this one.
      *
@@ -280,22 +299,34 @@ export function renderBuzzer(
      * the next player in the queue and a missed one reopens the buzzers, so
      * this number is how long until this player might be back in it. Without it
      * the screen reads as "you are done" when it means "wait".
+     *
+     * `queue` and `queued` were added to the button's states and left off this
+     * chain, which was backwards: they are the two states where the number
+     * matters most, because the clue actually falls to them if it runs out.
      */
-    context.countdown(view.answerDueAt, ANSWER_WINDOW_MS, (left, progress) => {
-      const who = mode === "beaten" ? beatenBy : "Answering";
-      sub.textContent =
-        left > 0 ? `${who} - ${left.toFixed(1)}s` : COPY[mode].sub;
-      fill(progress);
-    });
+    const who = mode === "beaten" || mode === "queue" ? beatenBy : "Answering";
+    clock(
+      { value: sub },
+      {
+        deadline: view.answerDueAt,
+        windowMs: ANSWER_WINDOW_MS,
+        format: (left) => `${who} - ${left.toFixed(1)}s`,
+        expired: copy.sub,
+      },
+    );
   } else if (mode === "standby" && view.pickDueAt !== null) {
     // Whoever is choosing, and how long they have. Everybody watches the same
     // clock, which is the point of it running out and passing the board on.
-    context.countdown(view.pickDueAt, PICK_WINDOW_MS, (left, progress) => {
-      const picking = standbySub(view);
-      sub.textContent =
-        picking && left > 0 ? `${picking} - ${left.toFixed(1)}s` : copy.sub;
-      fill(progress);
-    });
+    const picking = standbySub(view);
+    clock(
+      { value: sub },
+      {
+        deadline: view.pickDueAt,
+        windowMs: PICK_WINDOW_MS,
+        format: (left) => (picking ? `${picking} - ${left.toFixed(1)}s` : copy.sub),
+        expired: copy.sub,
+      },
+    );
   }
 
   // The race sits over the foot of the button rather than beside it: the button

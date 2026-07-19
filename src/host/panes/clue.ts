@@ -6,6 +6,7 @@
  * because a control that shifts as the host reaches for it is a misclick.
  */
 
+import { bindCountdown } from "../../client/countdown.js";
 import { h } from "../../client/dom.js";
 import { buzzDelta, money, playerTint } from "../../client/format.js";
 import type { RenderContext } from "../../client/surface.js";
@@ -63,11 +64,24 @@ function clock(
   );
 
   const { at, span } = DEADLINE[kind];
-  context.countdown(at(view), span, (left, progress) => {
-    value.textContent = `${left.toFixed(1)}s`;
-    fill.style.setProperty("--fill", String(progress));
-    element.classList.toggle("clock--urgent", kind !== "arming" && left < 2);
-  });
+  bindCountdown(
+    context,
+    {
+      value,
+      fill,
+      // The whole clock reddens, not the number alone - the cockpit's is small
+      // and sits among other controls.
+      urgentTarget: element,
+      urgentClass: "clock--urgent",
+    },
+    {
+      deadline: at(view),
+      windowMs: span,
+      expired: "0.0s",
+      // The count-in is two seconds long; there is nothing urgent about it.
+      ...(kind === "arming" ? { urgentAt: 0 } : { urgentAt: 2 }),
+    },
+  );
 
   return element;
 }

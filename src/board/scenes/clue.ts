@@ -15,7 +15,7 @@ import {
   BUZZ_WINDOW_MS,
 } from "../../shared/protocol.js";
 import type { ClientView } from "../../shared/views.js";
-import { renderCountdown } from "./countdown.js";
+import { renderCountdown } from "../../client/countdown.js";
 import { clueOrigin } from "./grid.js";
 
 /**

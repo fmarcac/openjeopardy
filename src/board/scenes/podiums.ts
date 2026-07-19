@@ -12,19 +12,11 @@
  */
 
 import { arrivals, animateNumber, h } from "../../client/dom.js";
-import { money, playerTint } from "../../client/format.js";
+import { byStanding, money, place, playerTint } from "../../client/format.js";
 import type { ClientView, PlayerView } from "../../shared/views.js";
 
 /** Previous scores, so the podiums can count rather than jump. */
 const lastScores = new Map<string, number>();
-
-/** The ordinal a place is shown as. */
-function place(rank: number): string {
-  if (rank === 1) return "1st";
-  if (rank === 2) return "2nd";
-  if (rank === 3) return "3rd";
-  return `${rank}th`;
-}
 
 /**
  * The buzz-in time, over the lectern of everyone who rang in.
@@ -142,7 +134,7 @@ export function renderPodiums(view: ClientView): HTMLElement {
 }
 
 export function renderWinner(view: ClientView): HTMLElement {
-  const ranked = [...view.players].sort((a, b) => b.score - a.score);
+  const ranked = byStanding(view.players);
   const winner = ranked[0];
   const tied = ranked.filter((player) => player.score === winner?.score);
 

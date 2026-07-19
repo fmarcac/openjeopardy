@@ -1,11 +1,12 @@
 /** Final Jeopardy! on the big screen: the wager, the clue, and the reveal. */
 
 import { h, isNew } from "../../client/dom.js";
-import { playerTint } from "../../client/format.js";
+import { byId, playerTint } from "../../client/format.js";
 import type { RenderContext } from "../../client/surface.js";
 import { wagerWindowMs, writingWindowMs } from "../../shared/protocol.js";
 import type { ClientView } from "../../shared/views.js";
-import { renderCountdown } from "./countdown.js";
+import { isWagerPhase, isWritingPhase } from "../../shared/rules.js";
+import { renderCountdown } from "../../client/countdown.js";
 
 /** `Priya - wagering` / `Priya - in`, the room's "who are we waiting on" strip. */
 function chips(
@@ -48,7 +49,7 @@ export function renderWritten(
     written.revealOrder.includes(player.id);
   const middle = h("div", { class: "clue__body" });
 
-  if (view.phase === "finalWager" || view.phase === "dailyDoubleWager") {
+  if (isWagerPhase(view.phase)) {
     middle.append(
       h("div", { class: "final__category", text: written.category }),
       /*
@@ -73,7 +74,7 @@ export function renderWritten(
         inField,
       ),
     );
-  } else if (view.phase === "finalClue" || view.phase === "dailyDoubleClue") {
+  } else if (isWritingPhase(view.phase)) {
     if (written.image)
       middle.append(
         h("img", { class: "clue__media", src: written.image, alt: "" }),
@@ -144,7 +145,7 @@ function renderReveal(view: ClientView): HTMLElement {
   // every time a score changes underneath the reveal.
   const turning = isNew("reveal-spotlight", written.spotlightPlayerId);
   const field = written.revealOrder
-    .map((id) => view.players.find((player) => player.id === id))
+    .map((id) => byId(view.players, id))
     .filter((player): player is ClientView["players"][number] =>
       Boolean(player),
     );

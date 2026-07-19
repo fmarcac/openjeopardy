@@ -43,8 +43,16 @@ export function renderStage(
     case "roundEnd":
       pane.append(renderRoundEnd(cockpit));
       break;
-    // One pane for every written round: Final Jeopardy!, and a Daily Double,
-    // which now runs the same four beats.
+    /*
+     * One pane for every written round: Final Jeopardy!, and a Daily Double,
+     * which runs the same four beats.
+     *
+     * Spelled out rather than routed through `isWrittenPhase` on purpose - this
+     * is an exhaustive `switch`, so a phase added to the union and forgotten
+     * here is a type error rather than a blank screen. The predicate is the
+     * right tool where a phase is being *tested*; a `switch` is the right tool
+     * where every phase must be *accounted for*.
+     */
     case "dailyDoubleBuzz":
     case "dailyDoubleWager":
     case "dailyDoubleClue":

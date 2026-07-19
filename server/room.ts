@@ -205,6 +205,17 @@ export class Room {
     };
   }
 
+  /** Who this socket is talking to, and where a phone should point its camera. */
+  private sendWelcome(socket: WebSocket, info: ClientInfo): void {
+    this.send(socket, {
+      type: "welcome",
+      surface: info.surface,
+      playerId: info.playerId,
+      joinUrl: this.joinUrl,
+      roomCode: this.code,
+    });
+  }
+
   setJoinUrl(url: string): void {
     this.joinUrl = url;
   }
@@ -318,13 +329,7 @@ export class Room {
             info.playerId = this.addPhonePlayer(message.name);
           }
         }
-        this.send(socket, {
-          type: "welcome",
-          surface: info.surface,
-          playerId: info.playerId,
-          joinUrl: this.joinUrl,
-          roomCode: this.code,
-        });
+        this.sendWelcome(socket, info);
         this.sendState(socket, info);
         return;
       }
@@ -348,13 +353,7 @@ export class Room {
           });
         } else {
           info.playerId = this.addPhonePlayer(name);
-          this.send(socket, {
-            type: "welcome",
-            surface: info.surface,
-            playerId: info.playerId,
-            joinUrl: this.joinUrl,
-            roomCode: this.code,
-          });
+          this.sendWelcome(socket, info);
         }
         return;
       }
@@ -1012,7 +1011,7 @@ export class Room {
     if (before.wagerDueAt !== after.wagerDueAt) {
       this.clearTimer("wager");
       if (after.wagerDueAt !== null) {
-        this.setTimer("wager", Math.max(0, after.wagerDueAt - Date.now()), () =>
+        this.setTimerAt("wager", after.wagerDueAt, () =>
           this.dispatch({ type: "wagerWindowExpired", at: Date.now() }),
         );
       }
@@ -1041,10 +1040,8 @@ export class Room {
        * `buzzOpensAt`, an absolute instant. A late flip means the room says
        * "GO" before the server is listening.
        */
-      this.setTimer(
-        "buzzArm",
-        Math.max(0, (after.buzzOpensAt ?? Date.now()) - Date.now()),
-        () => this.dispatch({ type: "openBuzzersNow", at: Date.now() }),
+      this.setTimerAt("buzzArm", after.buzzOpensAt ?? Date.now(), () =>
+        this.dispatch({ type: "openBuzzersNow", at: Date.now() }),
       );
     }
 
@@ -1077,7 +1074,7 @@ export class Room {
       after.answerDueAt !== null &&
       before.answerDueAt !== after.answerDueAt
     ) {
-      this.setTimer("answer", Math.max(0, after.answerDueAt - Date.now()), () =>
+      this.setTimerAt("answer", after.answerDueAt, () =>
         this.broadcastEvent({ kind: "timeUp" }),
       );
     }
@@ -1126,7 +1123,7 @@ export class Room {
        * is how a room got told it had run out of time after everybody had
        * already answered.
        */
-      if (before.phase === "finalClue" || before.phase === "dailyDoubleClue") {
+      if (isWritingPhase(before.phase)) {
         this.clearTimer("finalThink");
       }
 
@@ -1166,6 +1163,20 @@ export class Room {
   }
 
   // --- Timers ---------------------------------------------------------------
+
+  /**
+   * Arm a timer for an absolute instant rather than a delay.
+   *
+   * Every deadline in the game is an absolute time on the server's clock, and
+   * the conversion was written out at five call sites. The two that got it
+   * wrong are both fixed bugs now - the count-in that fired late enough to bias
+   * every fast reaction toward zero, and the think cue armed off a phase rather
+   * than its own deadline - so the arithmetic is worth having in one place
+   * where it cannot be forgotten again.
+   */
+  private setTimerAt(name: TimerName, deadline: number, fn: () => void): void {
+    this.setTimer(name, Math.max(0, deadline - Date.now()), fn);
+  }
 
   private setTimer(name: TimerName, ms: number, fn: () => void): void {
     this.clearTimer(name);

@@ -13,6 +13,7 @@
  */
 
 import { audio } from "../audio/cues.js";
+import { isWritingPhase } from "../shared/rules.js";
 import type { ClientView } from "../shared/views.js";
 
 type Cue = "answer" | "final" | null;
@@ -30,7 +31,7 @@ export function musicFor(view: ClientView): Cue {
    * clock, so it begins when the clock does.
    */
   if (
-    (view.phase === "finalClue" || view.phase === "dailyDoubleClue") &&
+    isWritingPhase(view.phase) &&
     view.finalDueAt !== null
   )
     return "final";
@@ -70,11 +71,4 @@ export function syncMusic(view: ClientView): void {
   // Under an answer clock the bed drops in somewhere further along, so a dozen
   // clues in a row do not all open with the same four bars.
   audio.startMusic({ gain: 0.32, from: 4 + Math.random() * 18 });
-}
-
-/** Forget what is playing - used when the surface tears down or resets. */
-export function resetMusic(): void {
-  playing = null;
-  playingFor = null;
-  audio.stopMusic(0.1);
 }

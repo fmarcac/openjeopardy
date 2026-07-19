@@ -5,7 +5,12 @@
  * beside it can never disagree about whether an action is available.
  */
 
-import { isWagerPhase } from "../shared/rules.js";
+import {
+  isReadingWritten,
+  isRevealPhase,
+  isWagerPhase,
+  isWritingPhase,
+} from "../shared/rules.js";
 import type { HostAction } from "../shared/protocol.js";
 import type { ClientView, PlayerView } from "../shared/views.js";
 
@@ -46,7 +51,7 @@ export function canOpenBuzzers(view: ClientView): boolean {
  */
 export function canJudgeWritten(view: ClientView): boolean {
   return (
-    (view.phase === "finalReveal" || view.phase === "dailyDoubleReveal") &&
+    isRevealPhase(view.phase) &&
     view.written?.spotlightPlayerId != null
   );
 }
@@ -60,20 +65,6 @@ export function allWagersIn(view: ClientView): boolean {
   );
 }
 
-/**
- * The clue is up and the host is reading it out, with no writing clock running.
- *
- * The written round's equivalent of an armed-but-unopened buzzer, and the host
- * owns the transition for the same reason they own that one: only they know
- * when they have finished the sentence. A clock guessing at reading pace either
- * talks over them or leaves the room waiting.
- */
-export function isReadingWritten(view: ClientView): boolean {
-  return (
-    (view.phase === "dailyDoubleClue" || view.phase === "finalClue") &&
-    view.finalDueAt === null
-  );
-}
 
 /**
  * The answer can be put up and the clue ended without anybody scoring - what
@@ -115,11 +106,11 @@ export function nextBeat(view: ClientView): HostAction | null {
     return allWagersIn(view) ? { type: "revealWrittenClue" } : null;
   // Reading it out comes before writing, and writing before revealing.
   if (isReadingWritten(view)) return { type: "startWriting" };
-  if (view.phase === "dailyDoubleClue" || view.phase === "finalClue")
+  if (isWritingPhase(view.phase))
     return { type: "beginWrittenReveal" };
   // Every response ruled on: the way out of a written round.
   if (
-    (view.phase === "dailyDoubleReveal" || view.phase === "finalReveal") &&
+    isRevealPhase(view.phase) &&
     view.written?.spotlightPlayerId == null
   )
     return { type: "finishWrittenReveal" };

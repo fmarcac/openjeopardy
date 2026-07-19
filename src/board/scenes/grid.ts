@@ -1,7 +1,7 @@
 /** The board itself: the grid of tiles, and whose turn it is to pick. */
 
 import { h, isNew } from "../../client/dom.js";
-import { renderCountdown } from "./countdown.js";
+import { renderCountdown } from "../../client/countdown.js";
 import { money, playerTint } from "../../client/format.js";
 import type { RenderContext } from "../../client/surface.js";
 import { PICK_WARNING_MS, PICK_WINDOW_MS } from "../../shared/protocol.js";

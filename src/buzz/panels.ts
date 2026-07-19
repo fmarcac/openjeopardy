@@ -5,7 +5,9 @@
 
 import { audio } from "../audio/cues.js";
 import { h } from "../client/dom.js";
-import { money, playerTint } from "../client/format.js";
+import { bindCountdown, whole } from "../client/countdown.js";
+import { renderBoardGrid } from "../client/grid.js";
+import { money, place, playerTint } from "../client/format.js";
 import type { RenderContext } from "../client/surface.js";
 import { vibrate } from "../client/clock.js";
 import {
@@ -91,12 +93,26 @@ function keepDraft(input: HTMLInputElement, key: string, fallback = ""): void {
   });
 }
 
-/** The ordinal a place is shown as. */
-function place(rank: number): string {
-  if (rank === 1) return "1st";
-  if (rank === 2) return "2nd";
-  if (rank === 3) return "3rd";
-  return `${rank}th`;
+/**
+ * The clock a panel shows: seconds over a draining meter.
+ *
+ * Three panels wanted this - the wager, the written response, and the waiting
+ * screen - and each built it separately. Two rounded with `Math.ceil` and one
+ * with `toFixed(1)`, three lines apart, for the same visual element.
+ */
+function panelClock(
+  context: RenderContext,
+  deadline: number | null,
+  windowMs: number,
+): { seconds: HTMLElement; meter: HTMLElement } {
+  const seconds = h("div", { class: "panel__clock", text: "" });
+  const meter = h("div", { class: "panel__meter" });
+  bindCountdown(
+    context,
+    { value: seconds, fill: meter, urgentClass: "panel__clock--urgent" },
+    { deadline, windowMs, expired: "Time", format: whole, urgentAt: 6 },
+  );
+  return { seconds, meter };
 }
 
 export function renderHeader(view: ClientView): HTMLElement {
@@ -177,16 +193,10 @@ export function renderWager(
    * in, so the room simply waited. Run it out and the minimum is bet for you,
    * which is worth knowing before it happens rather than after.
    */
-  const seconds = h("div", { class: "panel__clock", text: "" });
-  const meter = h("div", { class: "panel__meter" });
-  context.countdown(
+  const { seconds, meter } = panelClock(
+    context,
     view.wagerDueAt,
     wagerWindowMs(view.phase),
-    (left, progress) => {
-      seconds.textContent = left > 0 ? `${Math.ceil(left)}s` : "Time";
-      seconds.classList.toggle("panel__clock--urgent", left > 0 && left < 6);
-      meter.style.setProperty("--fill", String(progress));
-    },
   );
 
   return h(
@@ -232,16 +242,10 @@ export function renderFinalResponse(
   // The same clock the board is counting, in the hand that has to type the
   // answer - a player looking down at a phone should not have to look back up
   // to find out how long is left.
-  const seconds = h("div", { class: "panel__clock", text: "" });
-  const meter = h("div", { class: "panel__meter" });
-  context.countdown(
+  const { seconds, meter } = panelClock(
+    context,
     view.finalDueAt,
     writingWindowMs(view.phase),
-    (left, progress) => {
-      seconds.textContent = left > 0 ? `${Math.ceil(left)}s` : "Time";
-      seconds.classList.toggle("panel__clock--urgent", left > 0 && left < 6);
-      meter.style.setProperty("--fill", String(progress));
-    },
   );
 
   /*
@@ -302,58 +306,44 @@ export function renderPicker(
   context: RenderContext,
 ): HTMLElement {
   const board = view.board!;
-  const rows = board.categories[0]?.tiles.length ?? 5;
-  const grid = h("div", {
-    class: "pick__grid",
-    style: {
-      gridTemplateColumns: `repeat(${board.categories.length}, minmax(0, 1fr))`,
-    },
+  /*
+   * The same builder the cockpit's picker uses. The phone asks for no
+   * decoration at all, which is the point: it never learns which square is a
+   * Daily Double - the tile view withholds it from everything but the host, and
+   * a player who knew could bet their whole score on it.
+   */
+  const grid = renderBoardGrid({
+    block: "pick",
+    containerClass: "pick__grid",
+    categories: board.categories,
+    onPick: (tile) => context.send({ type: "pickClue", clueId: tile.id }),
+    decorate: (tile) => ({
+      classes: [tile.played && "pick__cell--played"],
+    }),
   });
-
-  for (const category of board.categories) {
-    grid.append(h("div", { class: "pick__head", text: category.name }));
-  }
-
-  for (let row = 0; row < rows; row += 1) {
-    for (const category of board.categories) {
-      const tile = category.tiles[row];
-      if (!tile) continue;
-      grid.append(
-        h("button", {
-          class: ["pick__cell", tile.played && "pick__cell--played"],
-          type: "button",
-          text: tile.played ? "" : money(tile.value),
-          disabled: tile.played,
-          // The phone never learns which square is a Daily Double - the tile
-          // view withholds it from everything but the host, and a player who
-          // knew could bet their whole score on it.
-          onclick: () => {
-            if (tile.played) return;
-            context.send({ type: "pickClue", clueId: tile.id });
-          },
-        }),
-      );
-    }
-  }
 
   // The clock, in the hand that has to beat it. Run it out and the board rolls
   // on to somebody else, so it says so rather than just running to zero.
   const clock = h("div", { class: "pick__clock", text: "" });
   const meter = h("div", { class: "pick__meter" });
-  // One buzz in the hand as the warning window opens - the phone is the only
-  // one of the three screens that can reach somebody who is looking away.
-  let warned = false;
-  context.countdown(view.pickDueAt, PICK_WINDOW_MS, (left, progress) => {
-    clock.textContent = left > 0 ? `${left.toFixed(1)}s` : "Passing it on";
-    const urgent = left > 0 && left * 1000 < PICK_WARNING_MS;
-    clock.classList.toggle("pick__clock--urgent", urgent);
-    meter.classList.toggle("pick__meter--urgent", urgent);
-    if (urgent && !warned) {
-      warned = true;
-      vibrate([40, 60, 40]);
-    }
-    meter.style.setProperty("--fill", String(progress));
-  });
+  bindCountdown(
+    context,
+    {
+      value: clock,
+      fill: meter,
+      urgentClass: "pick__clock--urgent",
+    },
+    {
+      deadline: view.pickDueAt,
+      windowMs: PICK_WINDOW_MS,
+      expired: "Passing it on",
+      urgentAt: PICK_WARNING_MS / 1000,
+      alsoUrgent: [[meter, "pick__meter--urgent"]],
+      // One buzz in the hand as the warning opens - the phone is the only one
+      // of the three screens that can reach somebody who is looking away.
+      onUrgent: () => vibrate([40, 60, 40]),
+    },
+  );
 
   return h(
     "div",
@@ -401,13 +391,7 @@ export function renderWaiting(
         ? ANSWER_WINDOW_MS
         : PICK_WINDOW_MS;
 
-  const seconds = h("div", { class: "panel__clock", text: "" });
-  const meter = h("div", { class: "panel__meter" });
-  context.countdown(deadline, window, (left, progress) => {
-    seconds.textContent = left > 0 ? `${left.toFixed(1)}s` : "Time";
-    seconds.classList.toggle("panel__clock--urgent", left > 0 && left < 6);
-    meter.style.setProperty("--fill", String(progress));
-  });
+  const { seconds, meter } = panelClock(context, deadline, window);
   panel.append(seconds, meter);
   return panel;
 }

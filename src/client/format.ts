@@ -47,3 +47,51 @@ export function buzzDelta(deltaMs: number): string {
   const seconds = deltaMs / 1000;
   return `${seconds < 0 ? "" : "+"}${seconds.toFixed(2)}s`;
 }
+
+/**
+ * `1st`, `2nd`, `3rd`, `4th` - where somebody came.
+ *
+ * Takes a *place*, one-based, because that is what both callers hold: a
+ * standing on the podium and a finish in the buzz race. Written three times
+ * across two surfaces before it lived here, twice one-based and once zero-based
+ * - which is exactly the sort of thing that stays wrong for a while because it
+ * only shows up in fourth place and beyond.
+ */
+export function place(rank: number): string {
+  if (rank === 1) return "1st";
+  if (rank === 2) return "2nd";
+  if (rank === 3) return "3rd";
+  return `${rank}th`;
+}
+
+/**
+ * Find somebody by id, whatever shape of player the caller happens to hold.
+ *
+ * The reducer has `findPlayer(state, id)`, but every surface holds a
+ * `PlayerView` rather than a `Player`, so each of them rolled its own `find`.
+ * Generic over anything with an `id`, which is all this ever needed to know.
+ */
+export function byId<T extends { readonly id: string }>(
+  people: readonly T[],
+  id: string | null | undefined,
+): T | null {
+  if (id == null) return null;
+  return people.find((person) => person.id === id) ?? null;
+}
+
+/**
+ * Standings order: highest score first, ties broken by name.
+ *
+ * The name tiebreak matters. Three surfaces sorted on score alone, which leaves
+ * tied players in whatever order `Array.sort` happened to produce - so the
+ * podium, the cockpit's final list and the projection's own ranking could each
+ * show a tie differently, on the one screen where the room is comparing them.
+ * The reducer already sorts this way when it freezes a written field.
+ */
+export function byStanding<T extends { readonly score: number; readonly name: string }>(
+  players: readonly T[],
+): T[] {
+  return [...players].sort(
+    (a, b) => b.score - a.score || a.name.localeCompare(b.name),
+  );
+}
