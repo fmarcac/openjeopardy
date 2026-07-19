@@ -7,7 +7,7 @@ import { audio } from "../audio/cues.js";
 import { h } from "../client/dom.js";
 import { money, playerTint } from "../client/format.js";
 import type { RenderContext } from "../client/surface.js";
-import { writingWindowMs } from "../shared/protocol.js";
+import { PICK_WINDOW_MS, writingWindowMs } from "../shared/rules.js";
 import type { ClientView } from "../shared/views.js";
 
 /** Enter submits, on every input on this screen - a phone keyboard has no Tab. */
@@ -194,10 +194,26 @@ export function renderPicker(
     }
   }
 
+  // The clock, in the hand that has to beat it. Runs out and the room chooses
+  // for you - which is a nudge, not a forfeit, so it is stated rather than hidden.
+  const clock = h("div", { class: "pick__clock", text: "" });
+  const meter = h("div", { class: "pick__meter" });
+  context.countdown(view.pickDueAt, PICK_WINDOW_MS, (left, progress) => {
+    clock.textContent = left > 0 ? `${left.toFixed(1)}s` : "Picking for you";
+    clock.classList.toggle("pick__clock--urgent", left > 0 && left < 4);
+    meter.style.setProperty("--fill", String(progress));
+  });
+
   return h(
     "div",
     { class: "pick" },
-    h("div", { class: "pick__title", text: "Your pick" }),
+    h(
+      "div",
+      { class: "pick__head-row" },
+      h("div", { class: "pick__title", text: "Your pick" }),
+      view.pickDueAt !== null ? clock : null,
+    ),
+    view.pickDueAt !== null ? meter : null,
     grid,
   );
 }

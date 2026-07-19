@@ -74,8 +74,25 @@ function renderThemeToggle(): HTMLElement {
  * requirement: the pacing can be handed over before the game starts and taken
  * back in the middle of it, without hunting for where the switch went.
  */
-function renderAutoToggle({ view, act }: Cockpit): HTMLElement[] {
+function renderAutoToggle({ view, act, context }: Cockpit): HTMLElement[] {
   const on = view.autoMode === true;
+
+  /*
+   * The number, in seconds, so the host can tell "about to move" apart from
+   * "quietly stopped". Without it, auto mode's two legitimate resting states -
+   * waiting on a ruling, and waiting on a square - look exactly like a hang.
+   */
+  const countdown = h("div", { class: "clock" });
+  if (on && view.autoDueAt != null) {
+    const value = h("div", { class: "clock__value", text: "" });
+    countdown.append(value, h("div", { class: "hint", text: "until the next beat" }));
+    context.countdown(view.autoDueAt, 8_000, (left) => {
+      value.textContent = `${left.toFixed(1)}s`;
+    });
+  } else if (on) {
+    countdown.append(h("div", { class: "hint", text: "Waiting on you" }));
+  }
+
   return [
     eyebrow("Pacing"),
     hint(
@@ -88,6 +105,7 @@ function renderAutoToggle({ view, act }: Cockpit): HTMLElement[] {
       primary: on,
       onClick: () => act({ type: "setAutoMode", on: !on }),
     }),
+    countdown,
   ];
 }
 

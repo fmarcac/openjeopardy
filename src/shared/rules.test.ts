@@ -10,6 +10,7 @@ import {
   EARLY_PRESS_PENALTY_MS,
   MAX_EARLY_PENALTY_MS,
   NO_EARLY_PRESSES,
+  PICK_WINDOW_MS,
   revealOrder,
   dailyDoubleWagerBounds,
   finalWagerBounds,
@@ -1317,5 +1318,70 @@ describe("the early-press handicap", () => {
 
   it("still leaves a fully-spammed player most of the buzz window", () => {
     expect(BUZZ_WINDOW_MS - MAX_EARLY_PENALTY_MS).toBeGreaterThan(8_000);
+  });
+});
+
+/**
+ * The pick clock.
+ *
+ * The board sits on a player's phone now, so a night can stop dead because
+ * somebody put theirs down. Ten seconds, and running out costs the choice
+ * rather than the turn - the room picks for you.
+ */
+describe("the clock on choosing a square", () => {
+  it("starts when a player arrives at a live board", () => {
+    let state = seated([player("a", 0), player("b", 0)]);
+    state = run(
+      state,
+      { type: "pickClue", clueId: "r0c0q0" },
+      ...OPEN_BUZZERS,
+      { type: "buzz", playerId: "a", offsetMs: 10 },
+      { type: "resolveBuzz" },
+      { type: "judge", correct: true },
+      { type: "backToBoard", at: 50_000 },
+    );
+    expect(state.phase).toBe("board");
+    expect(state.pickDueAt).toBe(50_000 + PICK_WINDOW_MS);
+  });
+
+  /*
+   * The opening pick of a round belongs to the host, and hurrying the host is
+   * not what this is for.
+   */
+  it("does not run when nobody holds the board", () => {
+    const state = run(
+      seated([player("a", 0)]),
+      { type: "backToBoard", at: 50_000 },
+    );
+    expect(state.controlPlayerId).toBeNull();
+    expect(state.pickDueAt).toBeNull();
+  });
+
+  it("stops the moment a square is chosen", () => {
+    let state = seated([player("a", 0)]);
+    // Land on the board *from* somewhere else, which is when it is stamped.
+    state = { ...state, phase: "clueResolved", controlPlayerId: "a" };
+    state = run(state, { type: "backToBoard", at: 50_000 });
+    expect(state.pickDueAt).toBe(50_000 + PICK_WINDOW_MS);
+
+    state = run(state, { type: "pickClue", clueId: "r0c0q0", at: 52_000 });
+    expect(state.pickDueAt).toBeNull();
+  });
+
+  /*
+   * Re-stamping on every action would hand a dawdling player a fresh ten
+   * seconds each time anybody's score changed underneath them.
+   */
+  it("is not restarted by anything else happening on the board", () => {
+    let state = seated([player("a", 0), player("b", 0)]);
+    state = { ...state, phase: "clueResolved", controlPlayerId: "a" };
+    state = run(state, { type: "backToBoard", at: 50_000 });
+    state = run(state, {
+      type: "adjustScore",
+      playerId: "b",
+      delta: 100,
+      at: 55_000,
+    } as Action);
+    expect(state.pickDueAt).toBe(50_000 + PICK_WINDOW_MS);
   });
 });

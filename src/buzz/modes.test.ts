@@ -37,6 +37,7 @@ function view(
     buzzOpensAt: null,
     buzzClosesAt: null,
     answerDueAt: null,
+    pickDueAt: null,
     finalDueAt: null,
     buzzRace: [],
     written: null,

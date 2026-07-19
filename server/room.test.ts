@@ -17,6 +17,7 @@ import {
   BUZZ_ARM_MS,
   BUZZ_WINDOW_MS,
   MAX_EARLY_PENALTY_MS,
+  PICK_WINDOW_MS,
   type ClientMessage,
   type ServerMessage,
 } from "../src/shared/protocol.js";
@@ -267,6 +268,47 @@ describe("who may pick a clue", () => {
     // Nothing happened, and nothing was said - a stray tap is not an error.
     expect(host.view.phase).toBe("board");
     expect(other.errors).toEqual([]);
+  });
+});
+
+describe("the clock on choosing a square", () => {
+  /*
+   * The pick sits on a player's phone, so the night can stop because somebody
+   * put theirs down. Running out picks for them - a nudge, not a forfeit.
+   */
+  it("chooses for a player who runs out of time", async () => {
+    const { host, phone } = await setUpGame();
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c0q0" } });
+    openBuzzers(host);
+    await settle();
+    phone.send({ type: "buzz", pressedAt: Date.now() });
+    await settle(250);
+    host.send({ type: "host", action: { type: "judge", correct: true } });
+    host.send({ type: "host", action: { type: "backToBoard" } });
+    await settle();
+
+    expect(host.view.phase).toBe("board");
+    expect(phone.view.me?.hasControl).toBe(true);
+    // Every surface counts down against the same instant.
+    const due = host.view.pickDueAt;
+    expect(due).not.toBeNull();
+    expect(phone.view.pickDueAt).toBe(due);
+    expect(due! - Date.now()).toBeGreaterThan(8_000);
+
+    // Sit on their hands for the whole window.
+    await settle(PICK_WINDOW_MS + 400);
+    expect(host.view.phase).toBe("clue");
+    expect(host.view.clue?.id).toBeTruthy();
+  }, 20_000);
+
+  /*
+   * The room draws a first picker when the game starts, so the clock is running
+   * from the very first square rather than only after somebody has won one.
+   */
+  it("is already running on the opening pick", async () => {
+    const { host } = await setUpGame();
+    expect(host.view.players.some((player) => player.hasControl)).toBe(true);
+    expect(host.view.pickDueAt).not.toBeNull();
   });
 });
 

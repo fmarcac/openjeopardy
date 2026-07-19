@@ -30,6 +30,17 @@ export const BUZZ_WINDOW_MS = 10_000;
 export const BUZZ_GRACE_MS = 150;
 /** How long the player who rang in has to answer. */
 export const ANSWER_WINDOW_MS = 25_000;
+/**
+ * How long the player holding the board has to choose a square.
+ *
+ * The pick sits on a player's phone now, which means the night can stop dead
+ * because somebody put theirs down. Ten seconds is long enough to read six
+ * categories and short enough that nobody notices it is there - and running out
+ * costs nothing but the choice: the room picks for you rather than passing the
+ * board on, because losing your turn for being slow is a punishment and this is
+ * only meant to be a nudge.
+ */
+export const PICK_WINDOW_MS = 10_000;
 
 // --- The early-press handicap ------------------------------------------------
 
@@ -225,6 +236,13 @@ export interface GameState {
   readonly buzzClosesAt: number | null;
   readonly answerDueAt: number | null;
   /**
+   * When the player holding the board runs out of time to choose.
+   *
+   * Null whenever nobody holds it - the opening pick of a round is the host's,
+   * and hurrying the host is not what this is for.
+   */
+  readonly pickDueAt: number | null;
+  /**
    * When the Final Jeopardy! think music runs out.
    *
    * Advisory, like the answer clock: it turns the screen red and the sting
@@ -288,6 +306,7 @@ export function initialState(roomCode: string): GameState {
     buzzOpensAt: null,
     buzzClosesAt: null,
     answerDueAt: null,
+    pickDueAt: null,
     finalDueAt: null,
     buzzQueue: [],
     answeringPlayerId: null,
@@ -426,9 +445,9 @@ export type Action =
   | { type: "adjustScore"; playerId: string; delta: number }
   /** `firstPickerId` is drawn at random by the server - see the reducer. */
   | { type: "startGame"; firstPickerId?: string }
-  | { type: "advanceIntro" }
+  | { type: "advanceIntro"; at?: number }
   /** Jump straight to a live board, skipping the rest of the showcase. */
-  | { type: "skipReveal" }
+  | { type: "skipReveal"; at?: number }
   | { type: "pickClue"; clueId: string; at?: number }
   | { type: "submitWager"; playerId: string; amount: number; at?: number }
   // `at` is the server's clock at dispatch. It's passed in rather than read so
@@ -444,7 +463,7 @@ export type Action =
    * `nextPickerId` is drawn at random by the server, and used only if whoever
    * held the board got their own pick wrong - see the reducer.
    */
-  | { type: "backToBoard"; nextPickerId?: string }
+  | { type: "backToBoard"; nextPickerId?: string; at?: number }
   | { type: "nextRound" }
   | { type: "startFinal" }
   // --- Written rounds: Final Jeopardy!, and a Daily Double -------------------
@@ -456,7 +475,7 @@ export type Action =
   | { type: "beginWrittenReveal" }
   | { type: "judgeWritten"; correct: boolean }
   /** Leave the last reveal - where the correct response is showing - and move on. */
-  | { type: "finishWrittenReveal"; nextPickerId?: string }
+  | { type: "finishWrittenReveal"; nextPickerId?: string; at?: number }
   | { type: "resetGame" };
 
 function mapPlayer(
@@ -546,6 +565,40 @@ const clocksOff = {
  * be able to crash the room.
  */
 export function reduce(state: GameState, action: Action): GameState {
+  return armPickClock(state, applyAction(state, action), action);
+}
+
+/**
+ * Keep the pick clock in step with the phase, in one place.
+ *
+ * Wrapped around the switch rather than written into it because three different
+ * actions can land on a live board and a fourth will be added one day. A
+ * deadline that one transition forgets to set is a clock that silently does not
+ * run, which is worse than not having one.
+ */
+function armPickClock(
+  before: GameState,
+  after: GameState,
+  action: Action,
+): GameState {
+  if (after === before) return after;
+
+  if (after.phase === "board") {
+    // Only stamp on arrival: re-stamping on every action while the board is up
+    // would hand a player a fresh ten seconds every time anybody's score
+    // changed underneath them.
+    if (before.phase === "board") return after;
+    const at = "at" in action ? (action.at ?? 0) : 0;
+    return {
+      ...after,
+      pickDueAt: after.controlPlayerId === null ? null : at + PICK_WINDOW_MS,
+    };
+  }
+
+  return after.pickDueAt === null ? after : { ...after, pickDueAt: null };
+}
+
+function applyAction(state: GameState, action: Action): GameState {
   switch (action.type) {
     case "loadGame":
       // Loading a game resets the match but keeps whoever is already in the room.

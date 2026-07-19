@@ -157,10 +157,37 @@
  */
 .pick {
   display: grid;
-  grid-template-rows: auto 1fr;
-  gap: 0.5rem;
+  grid-template-rows: auto auto 1fr;
+  gap: 0.4rem;
   min-height: 0;
   padding: 0.5rem;
+}
+
+.pick__head-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.pick__clock {
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-text);
+}
+
+.pick__clock--urgent {
+  color: var(--danger);
+}
+
+.pick__meter {
+  height: 0.25rem;
+  background: var(--accent);
+  border-radius: 2px;
+  transform-origin: left;
+  transform: scaleX(var(--fill, 0));
 }
 
 .pick__title {

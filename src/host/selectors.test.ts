@@ -55,6 +55,7 @@ function view(rest: Partial<ClientView> = {}): ClientView {
     buzzOpensAt: null,
     buzzClosesAt: null,
     answerDueAt: null,
+    pickDueAt: null,
     finalDueAt: null,
     buzzRace: [],
     written: null,

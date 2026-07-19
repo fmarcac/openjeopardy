@@ -176,7 +176,17 @@ function renderReveal(view: ClientView): HTMLElement {
         h("div", {
           // An empty response is a real outcome - somebody ran out of time -
           // and saying so is better than a dash the room has to interpret.
-          class: ["reveal-card__response", !wrote && "reveal-card__response--none"],
+          //
+          // The size steps down with the length. A fixed size has to be chosen
+          // for the worst case, which leaves every short answer needlessly
+          // small; bucketing means "Pariz" gets the room and a rambling
+          // sentence still fits its card.
+          class: [
+            "reveal-card__response",
+            !wrote && "reveal-card__response--none",
+            wrote && wrote.length > 48 && "reveal-card__response--tiny",
+            wrote && wrote.length > 24 && wrote.length <= 48 && "reveal-card__response--small",
+          ],
           text: wrote || "no answer",
         }),
         done

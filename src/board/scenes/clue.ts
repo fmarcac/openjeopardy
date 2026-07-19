@@ -23,6 +23,8 @@ import { clueOrigin } from "./grid.js";
  * instant someone buzzes, which looks broken.
  */
 let animatedClueId: string | null = null;
+/** The same, for the Daily Double splash, which now fills up while it is open. */
+let animatedDailyDoubleId: string | null = null;
 
 /** A labelled bar with a number over it, the shape both clue clocks share. */
 function meter(label: string, wide = false): {
@@ -209,18 +211,39 @@ export function renderDailyDouble(view: ClientView): HTMLElement {
     .filter((player) => inField.includes(player.id))
     .map((player) => player.name);
 
+  /*
+   * The splash lands once, when the square is uncovered - not again every time
+   * somebody buys in.
+   *
+   * The board rebuilds its DOM on every state push, so a CSS animation on a
+   * just-recreated element runs from the beginning again. With the field now
+   * filling up live underneath it, that meant the whole card flew in afresh on
+   * every buzz instead of a name quietly joining the list. Same fix as the clue
+   * overlay's zoom, and for the same reason.
+   */
+  const fresh = animatedDailyDoubleId !== view.clue?.id;
+  animatedDailyDoubleId = view.clue?.id ?? null;
+
   return h(
     "div",
-    { class: "daily-double" },
+    { class: ["daily-double", !fresh && "daily-double--settled"] },
     h(
       "div",
       {},
       h("div", { class: "daily-double__title", text: "Daily Double" }),
       h("div", { class: "daily-double__sub", text: "Buzz in to play" }),
-      h("div", {
-        class: "daily-double__field",
-        text: names.length > 0 ? names.join("  ·  ") : "Nobody in yet",
-      }),
+      h(
+        "div",
+        { class: "daily-double__field" },
+        // A name at a time, each animating itself in as it arrives. The ones
+        // already there are untouched, which is the whole point.
+        ...names.map((name) =>
+          h("span", { class: "daily-double__name", text: name }),
+        ),
+        names.length === 0
+          ? h("span", { class: "daily-double__waiting", text: "Nobody in yet" })
+          : null,
+      ),
     ),
   );
 }

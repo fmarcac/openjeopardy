@@ -10,6 +10,7 @@
 
 import { h } from "../../client/dom.js";
 import { money } from "../../client/format.js";
+import { PICK_WINDOW_MS } from "../../shared/rules.js";
 import { eyebrow } from "../ui.js";
 import type { Cockpit } from "../ui.js";
 
@@ -66,7 +67,23 @@ export function renderPicker({ view, act, selection }: Cockpit): HTMLElement {
  * failure than a host having one more thing on screen.
  */
 export function renderPickPrompt(cockpit: Cockpit): HTMLElement {
-  const control = cockpit.view.players.find((player) => player.hasControl);
+  const { view, context } = cockpit;
+  const control = view.players.find((player) => player.hasControl);
+
+  // How long they have left, in seconds, so the host knows whether to prompt
+  // them or just wait it out.
+  const clock = h("div", { class: "clock" });
+  if (view.pickDueAt !== null) {
+    const value = h("div", { class: "clock__value", text: "" });
+    const fill = h("div", { class: "clock__fill" });
+    clock.append(value, h("div", { class: "clock__bar" }, fill));
+    context.countdown(view.pickDueAt, PICK_WINDOW_MS, (left, progress) => {
+      value.textContent = `${left.toFixed(1)}s`;
+      clock.classList.toggle("clock--urgent", left < 4);
+      fill.style.setProperty("--fill", String(progress));
+    });
+  }
+
   return h(
     "div",
     { class: "setup" },
@@ -77,6 +94,7 @@ export function renderPickPrompt(cockpit: Cockpit): HTMLElement {
         ? `The board is on ${control.name}'s phone. Pick here only if they cannot.`
         : "Nobody has the board yet, so this first one is yours.",
     }),
+    clock,
     renderPicker(cockpit),
   );
 }

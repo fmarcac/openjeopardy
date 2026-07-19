@@ -146,8 +146,8 @@
 .reveal-card__response {
   font-family: var(--font-hand);
   font-weight: 600;
-  font-size: clamp(1.2rem, 2.2vw, 2.6rem);
-  line-height: 1.15;
+  font-size: clamp(1rem, 1.5vw, 1.8rem);
+  line-height: 1.2;
   color: var(--parchment);
   text-align: center;
   /* A single unbroken word longer than the card must break rather than spill. */
@@ -167,7 +167,7 @@
  * others were written on already, when it was their turn.
  */
 .reveal-card--spotlit .reveal-card__response {
-  font-size: clamp(1.5rem, 3.2vw, 3.6rem);
+  font-size: clamp(1.15rem, 2.1vw, 2.5rem);
   animation: write-on 700ms var(--ease-out) both;
 }
 
@@ -233,6 +233,25 @@
 
 .reveal-card--wrong .reveal-card__ruling {
   color: var(--signal);
+}
+
+/*
+ * Longer answers step down rather than overflowing their card.
+ *
+ * Handwriting is set larger than the same text would be in a normal face, and a
+ * Final response can be anything from one word to a sentence - so a single size
+ * has to be chosen for the worst case and leaves everything else too small. The
+ * thresholds are character counts, which is crude but reads correctly for both
+ * Croatian and English.
+ */
+.reveal-card__response--small,
+.reveal-card--spotlit .reveal-card__response--small {
+  font-size: clamp(0.95rem, 1.5vw, 1.75rem);
+}
+
+.reveal-card__response--tiny,
+.reveal-card--spotlit .reveal-card__response--tiny {
+  font-size: clamp(0.85rem, 1.2vw, 1.4rem);
 }
 
 /* Somebody ran out of time. Said in words, not left as a dash to interpret. */

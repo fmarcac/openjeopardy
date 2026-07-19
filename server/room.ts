@@ -56,6 +56,8 @@ type TimerName =
   | "buzzGrace"
   | "answer"
   | "finalThink"
+  /** The player holding the board running out of time to choose. */
+  | "pick"
   /** Auto mode's own beat: the next thing the room does to itself. */
   | "auto"
   /** Auto mode's backstop against a player who never wagers. */
@@ -106,6 +108,8 @@ export class Room {
    * projection, the same way test mode does.
    */
   private autoMode = false;
+  /** When auto mode's next step fires, so the host can watch it come. */
+  private autoDueAt: number | null = null;
 
   constructor(private joinUrl: string) {}
 
@@ -558,7 +562,11 @@ export class Room {
 
       case "backToBoard":
         this.clearTimers();
-        this.dispatch({ type: "backToBoard", ...this.drawNextPicker() });
+        this.dispatch({
+          type: "backToBoard",
+          at: Date.now(),
+          ...this.drawNextPicker(),
+        });
         return;
 
       // A Daily Double goes back to the board in one step, so it needs the
@@ -567,6 +575,7 @@ export class Room {
         this.clearTimers();
         this.dispatch({
           type: "finishWrittenReveal",
+          at: Date.now(),
           ...this.drawNextPicker(),
         });
         return;
@@ -593,9 +602,36 @@ export class Room {
       }
 
       default:
-        // Every remaining host action maps one-to-one onto a rules action.
-        this.dispatch(action as Action);
+        /*
+         * Every remaining host action maps one-to-one onto a rules action.
+         *
+         * `at` goes on all of them rather than only the ones that need it: the
+         * reducer defaults it to 0, which for a deadline means 1970 - a clock
+         * that has already expired the instant it is set. Cheaper to always
+         * stamp than to remember which actions arm one.
+         */
+        this.dispatch({ ...(action as Action), at: Date.now() } as Action);
     }
+  }
+
+  /**
+   * Choose a square on behalf of a player who ran out of time.
+   *
+   * Drawn here rather than in the reducer, which stays pure - the same shape
+   * `startGame.firstPickerId` and `backToBoard.nextPickerId` already use.
+   */
+  private pickForThem(): void {
+    if (this.state.phase !== "board") return;
+    const round = this.state.game?.rounds[this.state.roundIndex];
+    if (!round) return;
+
+    const unplayed = round.categories
+      .flatMap((category) => category.clues)
+      .filter((clue) => !this.state.playedClueIds.includes(clue.id));
+    const clue = unplayed[Math.floor(Math.random() * unplayed.length)];
+    if (!clue) return;
+
+    this.handleHostAction(null, { type: "pickClue", clueId: clue.id });
   }
 
   // --- Auto mode ------------------------------------------------------------
@@ -611,12 +647,16 @@ export class Room {
   private scheduleAuto(): void {
     this.clearTimer("auto");
     this.clearTimer("wagerDeadline");
+    this.autoDueAt = null;
     if (!this.autoMode) return;
 
     this.armWagerDeadline();
 
     const step = nextAutoStep(this.state);
     if (!step) return;
+    // Published so the host sees the number rather than guessing whether the
+    // room is about to move or has quietly stopped.
+    this.autoDueAt = Date.now() + step.delayMs;
     this.setTimer("auto", step.delayMs, () => {
       // The room may have moved since this was scheduled - a player buzzing, a
       // host ruling. Only fire if the step still makes sense.
@@ -759,6 +799,24 @@ export class Room {
 
   /** Timers and cues that follow from a state change. */
   private afterTransition(before: GameState, after: GameState): void {
+    /*
+     * The pick clock. The board sat on a player's phone with nothing hurrying
+     * it, so a night could stop because somebody put theirs down - and the host
+     * has no button for "get on with it" that would not be rude.
+     *
+     * Running out picks for them rather than passing the board on. Losing your
+     * turn for being slow is a punishment; this is meant to be a nudge, and the
+     * clue you did not choose is one you would have had to play anyway.
+     */
+    if (before.pickDueAt !== after.pickDueAt) {
+      this.clearTimer("pick");
+      if (after.pickDueAt !== null) {
+        this.setTimer("pick", Math.max(0, after.pickDueAt - Date.now()), () =>
+          this.pickForThem(),
+        );
+      }
+    }
+
     // A new clue wipes every handicap. The buy-in on a Daily Double opens with
     // no count-in at all, so without this a handicap earned on the clue before
     // could quietly refuse somebody's buy-in.
@@ -917,6 +975,7 @@ export class Room {
           ? { botIds: this.simulation.playerIds, testMode: true }
           : {}),
         autoMode: this.autoMode,
+        autoDueAt: this.autoDueAt,
       }),
     });
   }

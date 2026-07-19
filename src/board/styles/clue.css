@@ -320,6 +320,11 @@
   animation: dd-in 420ms var(--ease-settle);
 }
 
+/* Already on screen: a player buying in must not replay the whole card. */
+.daily-double--settled {
+  animation: none;
+}
+
 @keyframes dd-in {
   from {
     opacity: 0;
@@ -343,5 +348,19 @@
   font-size: var(--board-sub);
   letter-spacing: 0.28em;
   text-transform: uppercase;
+  color: var(--parchment-dim);
+}
+
+/* Each name animates itself in as it lands; the ones already there do not. */
+.daily-double__name {
+  animation: rise 320ms var(--ease-settle) backwards;
+}
+
+.daily-double__name + .daily-double__name::before {
+  content: "  ·  ";
+  color: var(--parchment-dim);
+}
+
+.daily-double__waiting {
   color: var(--parchment-dim);
 }

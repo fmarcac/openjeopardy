@@ -203,8 +203,15 @@ export interface ClientView {
   readonly buzzOpensAt: number | null;
   readonly buzzClosesAt: number | null;
   readonly answerDueAt: number | null;
+  /** When whoever holds the board runs out of time to choose. */
+  readonly pickDueAt: number | null;
   /** The Final Jeopardy! think clock. Advisory - nothing is scored on it. */
   readonly finalDueAt: number | null;
+  /**
+   * When auto mode does the next thing by itself. Host only, and only while it
+   * is on - it is the one number that tells them whether to wait or to click.
+   */
+  readonly autoDueAt?: number | null;
   /** Who rang in on the clue on screen, fastest first. Empty between clues. */
   readonly buzzRace: readonly BuzzRaceEntry[];
   readonly written: WrittenView | null;
@@ -585,6 +592,8 @@ export interface ProjectionExtras {
   readonly testMode?: boolean;
   /** The room is pacing itself, so the host is not asked to press Continue. */
   readonly autoMode?: boolean;
+  /** When its next step fires, so the host can see whether to wait. */
+  readonly autoDueAt?: number | null;
 }
 
 export function project(
@@ -598,7 +607,13 @@ export function project(
   const places = ranks(state);
   const revealed = revealedWriters(state);
   const includePrivate = surface === "host";
-  const { bank, botIds, testMode = false, autoMode = false } = extras;
+  const {
+    bank,
+    botIds,
+    testMode = false,
+    autoMode = false,
+    autoDueAt = null,
+  } = extras;
 
   return {
     surface,
@@ -614,7 +629,7 @@ export function project(
     roundCount: state.game?.rounds.length ?? 0,
     categoryRevealIndex: state.categoryRevealIndex,
     testMode,
-    ...(surface === "host" ? { autoMode } : {}),
+    ...(surface === "host" ? { autoMode, autoDueAt } : {}),
     players: state.players.map((player) =>
       projectPlayer(
         state,
@@ -635,6 +650,7 @@ export function project(
     buzzOpensAt: state.buzzOpensAt,
     buzzClosesAt: state.buzzClosesAt,
     answerDueAt: state.answerDueAt,
+    pickDueAt: state.pickDueAt,
     finalDueAt: state.finalDueAt,
     buzzRace: buzzRace(state),
     written: projectWritten(state, surface),
