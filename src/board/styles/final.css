@@ -62,6 +62,24 @@
 }
 
 /*
+ * The whole field, on screen at once.
+ *
+ * The reveal walks it one card at a time, but every card stays up: turned ones
+ * keep their tick or cross, and untouched ones stay face down so the room can
+ * see how much is still to come. Watching the crosses accumulate while two
+ * players are still hidden is the tension the round is for - and none of it
+ * works if the correct response is already up, which is why it now lands last.
+ */
+.reveal-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: center;
+  gap: clamp(0.5rem, 1.2vw, 1.25rem);
+  width: 100%;
+}
+
+/*
  * The signature moment.
  *
  * Contestants write their Final Jeopardy! response by hand on a light pen
@@ -70,6 +88,8 @@
  * it's a marker on glass, and it writes itself on before the ruling lands.
  */
 .reveal-card {
+  flex: 1 1 14rem;
+  max-width: 26rem;
   display: grid;
   gap: 0.5rem;
   justify-items: center;
@@ -109,4 +129,78 @@
   to {
     width: 100%;
   }
+}
+
+/*
+ * The card being turned right now. It is raised out of the row and given the
+ * full handwriting size; the ones already ruled on sit back down.
+ */
+.reveal-card--spotlit {
+  flex-grow: 2;
+  transform: translateY(-0.5rem);
+  outline: 3px solid var(--gold);
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.2),
+    0 0 4rem rgb(230 184 79 / 0.4),
+    0 2rem 5rem rgb(0 0 0 / 0.5);
+}
+
+/* Face down: in the field, not yet turned. */
+.reveal-card--hidden {
+  background: linear-gradient(180deg, #0a1074, #060a4a);
+  opacity: 0.5;
+}
+
+.reveal-card--hidden .reveal-card__response {
+  /* No handwriting to write on, so no write-on - it would read as an answer. */
+  animation: none;
+  color: var(--parchment-dim);
+}
+
+/*
+ * A ruling, in the signal colours - constant across themes, because a tick and
+ * a cross are read from across a room and must not depend on a palette.
+ */
+.reveal-card--correct {
+  outline: 2px solid var(--go);
+}
+
+.reveal-card--wrong {
+  outline: 2px solid var(--signal);
+}
+
+.reveal-card__ruling {
+  min-height: 1.4em;
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: var(--board-name);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+.reveal-card--correct .reveal-card__ruling {
+  color: var(--go);
+}
+
+.reveal-card--wrong .reveal-card__ruling {
+  color: var(--signal);
+}
+
+/* Somebody ran out of time. Said in words, not left as a dash to interpret. */
+.reveal-card__response--none {
+  font-family: var(--font-mono);
+  font-size: var(--board-sub);
+  color: var(--parchment-dim);
+  animation: none;
+}
+
+/* The buy-in field, filling up on the Daily Double splash. */
+.daily-double__field {
+  margin-top: 1rem;
+  font-family: var(--font-board);
+  font-weight: 700;
+  font-size: var(--board-name);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--gold-bright);
 }

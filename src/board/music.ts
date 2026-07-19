@@ -19,7 +19,11 @@ type Cue = "answer" | "final" | null;
 
 /** What should be playing, given where the game is. */
 export function musicFor(view: ClientView): Cue {
-  if (view.phase === "finalClue") return "final";
+  // Both written rounds get the think bed: a Daily Double is thirty seconds of
+  // a room writing in silence otherwise, which is the exact moment the music
+  // exists for.
+  if (view.phase === "finalClue" || view.phase === "dailyDoubleClue")
+    return "final";
   if (
     view.phase === "clue" &&
     view.players.some((player) => player.isAnswering)

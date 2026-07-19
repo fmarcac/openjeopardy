@@ -87,6 +87,10 @@ export function currentMode(
     const arms = held && held.handicapMs > 0 ? armsAt(view, held.handicapMs) : null;
     return arms !== null && held!.now < arms ? "held" : "open";
   }
+  // A Daily Double buy-in you already took: in, and waiting on everyone else.
+  if (view.phase === "dailyDoubleBuzz") {
+    return me.inWrittenRound ? "sent" : "ready";
+  }
   if (view.phase === "clue") return "ready";
   return "standby";
 }
@@ -95,17 +99,23 @@ export function currentMode(
 export function waitingMessage(view: ClientView): string | null {
   const me = view.me;
   if (!me) return null;
-  if (view.phase === "finalClue" && me.finalResponse !== undefined)
-    return "Locked in";
-  if (view.phase === "finalWager" && me.wager !== undefined)
-    return "Wager is in";
-  if (
-    view.phase === "finalWager" ||
-    view.phase === "finalReveal" ||
-    view.phase === "podium"
-  ) {
+
+  const writing =
+    view.phase === "finalClue" || view.phase === "dailyDoubleClue";
+  const wagering =
+    view.phase === "finalWager" || view.phase === "dailyDoubleWager";
+  const revealing =
+    view.phase === "finalReveal" || view.phase === "dailyDoubleReveal";
+
+  if (writing && me.finalResponse !== undefined) return "Locked in";
+  if (wagering && me.wager !== undefined) return "Wager is in";
+  if (wagering || revealing || view.phase === "podium") {
+    // On a Daily Double "out of this one" is a real and common answer: it means
+    // you did not buy in, and it should not read as an error.
     return me.isFinalist ? "Watch the board" : "You're out of this one";
   }
+  // Writing, but not in the field - nothing to do but watch.
+  if (writing && !me.inWrittenRound) return "You're out of this one";
   return null;
 }
 

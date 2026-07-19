@@ -72,7 +72,7 @@ class FakeRoom implements SimulationRoom {
 
   finalResponse(playerId: string, response: string): void {
     this.responses.push({ playerId, response });
-    this.apply({ type: "submitFinalResponse", playerId, response });
+    this.apply({ type: "submitWrittenResponse", playerId, response });
   }
 
   /** Drive the room the way the host would, reporting the transition on. */
@@ -227,11 +227,16 @@ describe("the buzz race", () => {
 });
 
 describe("wagering", () => {
-  it("wagers on a Daily Double it uncovered, within the legal bounds", () => {
+  it("wagers on a Daily Double it bought into, within the legal bounds", () => {
     const { room, simulation } = seatBots(4);
     const bot = room.state.players[0]!.id;
     room.set({ controlPlayerId: bot });
-    room.drive(simulation, { type: "pickClue", clueId: "r0c2q4" });
+    room.drive(simulation, { type: "pickClue", clueId: "r0c2q4", at: 1_000 });
+    // A Daily Double opens for buy-ins now; whoever picked it is already in.
+    expect(room.state.phase).toBe("dailyDoubleBuzz");
+    expect(room.state.writtenField).toEqual([bot]);
+
+    room.drive(simulation, { type: "closeBuyIn" });
     expect(room.state.phase).toBe("dailyDoubleWager");
 
     vi.advanceTimersByTime(3_000);
@@ -239,6 +244,25 @@ describe("wagering", () => {
     const wager = room.wagers[0]!;
     expect(wager.playerId).toBe(bot);
     expect(wager.amount).toBeGreaterThanOrEqual(5);
+  });
+
+  /** Everyone who bought in owes a wager, not just whoever picked the square. */
+  it("wagers for every bot that bought into a Daily Double", () => {
+    const { room, simulation } = seatBots(3);
+    const [first, second] = room.state.players.map((player) => player.id);
+    room.set({ controlPlayerId: first });
+    room.drive(simulation, { type: "pickClue", clueId: "r0c2q4", at: 1_000 });
+    room.drive(simulation, {
+      type: "buzz",
+      playerId: second!,
+      offsetMs: 200,
+    });
+    room.drive(simulation, { type: "closeBuyIn" });
+
+    vi.advanceTimersByTime(3_000);
+    expect(room.wagers.map((wager) => wager.playerId).sort()).toEqual(
+      [first, second].sort(),
+    );
   });
 
   it("leaves a human's Daily Double alone", () => {
@@ -253,7 +277,8 @@ describe("wagering", () => {
     };
     room.drive(simulation, { type: "addPlayer", player: human });
     room.set({ controlPlayerId: "human" });
-    room.drive(simulation, { type: "pickClue", clueId: "r0c2q4" });
+    room.drive(simulation, { type: "pickClue", clueId: "r0c2q4", at: 1_000 });
+    room.drive(simulation, { type: "closeBuyIn" });
 
     vi.advanceTimersByTime(3_000);
     expect(room.wagers).toHaveLength(0);
@@ -304,7 +329,7 @@ describe("the Final response", () => {
     room.set({ players: scored, phase: "roundEnd" });
     room.drive(simulation, { type: "startFinal" });
     vi.advanceTimersByTime(4_000);
-    room.drive(simulation, { type: "revealFinalClue" });
+    room.drive(simulation, { type: "revealWrittenClue" });
     return { room, simulation };
   }
 

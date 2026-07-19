@@ -195,6 +195,19 @@ kbd {
   gap: 0.5rem;
 }
 
+/* A wager the host enters for somebody who would rather call it out. */
+.wager-entry {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.5rem;
+}
+
+.wager-entry .input {
+  flex: 1;
+  min-width: 0;
+}
+
 /* --- The opening showcase ------------------------------------------------- */
 
 /* The category currently up on the board, set as large as the answer box so the

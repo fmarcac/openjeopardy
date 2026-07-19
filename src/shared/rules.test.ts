@@ -10,8 +10,9 @@ import {
   EARLY_PRESS_PENALTY_MS,
   MAX_EARLY_PENALTY_MS,
   NO_EARLY_PRESSES,
+  FINAL_THINK_MS,
+  revealOrder,
   dailyDoubleWagerBounds,
-  finalRevealOrder,
   finalWagerBounds,
   findPlayer,
   initialState,
@@ -370,17 +371,20 @@ describe("arming the buzzers", () => {
     expect(state.buzzArming).toBe(false);
   });
 
+  /**
+   * A Daily Double opens its buzzers as a buy-in, with no count-in: there is no
+   * race to start fairly, only a door to hold open. The host calling for
+   * buzzers on top of that must not start one either.
+   */
   it("never arms on a Daily Double", () => {
     const game = buildGame({ dailyDoubleAt: "c0q3" });
     let state = seated([player("a", 500)], game);
     state = run(
       state,
-      { type: "pickClue", clueId: "r0c0q3" },
-      { type: "submitWager", playerId: "a", amount: 200 },
+      { type: "pickClue", clueId: "r0c0q3", at: 1_000 },
       { type: "openBuzzers" },
     );
     expect(state.buzzArming).toBe(false);
-    expect(state.buzzersOpen).toBe(false);
   });
 });
 
@@ -468,133 +472,216 @@ describe("buzzing", () => {
 
 // --- Daily Double -----------------------------------------------------------
 
+/*
+ * The Daily Double, which is a written round now.
+ *
+ * Buy in, wager blind, write, and be revealed one at a time - the same four
+ * beats as Final Jeopardy!, and running on the same four actions. The show
+ * gives the square to whoever uncovered it and nobody else plays; here anybody
+ * can buy in, which is the point of the change.
+ */
 describe("Daily Double", () => {
   const game = buildGame({ dailyDoubleAt: "c0q3" });
 
-  it("asks the controlling player to wager before showing the clue", () => {
-    let state = seated([player("a", 1000), player("b", 0)], game);
-    state = run(
-      state,
-      { type: "pickClue", clueId: "r0c0q0" },
-      ...OPEN_BUZZERS,
-      { type: "buzz", playerId: "b", offsetMs: 10 },
-      { type: "resolveBuzz" },
-      { type: "judge", correct: true },
-      { type: "backToBoard" },
-      { type: "pickClue", clueId: "r0c0q3" },
-    );
+  /** Seat a field, uncover the Daily Double, and let `extra` players buy in. */
+  function uncover(
+    players: Player[],
+    picker: string,
+    extra: string[] = [],
+  ): GameState {
+    let state = seated(players, game);
+    state = { ...state, controlPlayerId: picker };
+    state = run(state, { type: "pickClue", clueId: "r0c0q3", at: 1_000 });
+    for (const id of extra)
+      state = run(state, { type: "buzz", playerId: id, offsetMs: 200 });
+    return state;
+  }
 
-    expect(state.phase).toBe("dailyDoubleWager");
-    expect(state.answeringPlayerId).toBe("b"); // b took control
-    // The clue is selected but the phase gates it - the wagering player must
-    // not see what they're betting on. `views.ts` withholds the text here.
-    expect(state.activeClueId).toBe("r0c0q3");
+  it("opens for buy-ins with whoever picked it already in", () => {
+    const state = uncover([player("a", 1000), player("b", 400)], "a");
+    expect(state.phase).toBe("dailyDoubleBuzz");
+    expect(state.buzzersOpen).toBe(true);
+    // They found it. Making somebody race for their own Daily Double is the
+    // sort of rule that ends an evening.
+    expect(state.writtenField).toEqual(["a"]);
   });
 
-  it("clamps an over-sized wager to the legal maximum", () => {
-    let state = seated([player("a", 300)], game);
+  it("lets anybody else buy in by ringing in", () => {
+    const state = uncover([player("a", 1000), player("b", 400)], "a", ["b"]);
+    expect(state.writtenField).toEqual(["a", "b"]);
+  });
+
+  it("treats a second press as already being in, not an error", () => {
+    const state = uncover([player("a", 1000), player("b", 400)], "a", [
+      "b",
+      "b",
+      "b",
+    ]);
+    expect(state.writtenField).toEqual(["a", "b"]);
+  });
+
+  it("freezes the field lowest score first when the buy-in closes", () => {
+    let state = uncover(
+      [player("a", 3000), player("b", 400), player("c", 1500)],
+      "a",
+      ["b", "c"],
+    );
+    state = run(state, { type: "closeBuyIn" });
+    expect(state.phase).toBe("dailyDoubleWager");
+    // Reveal order, so the round builds the same way Final does rather than
+    // following the order thumbs happened to land in.
+    expect(state.writtenField).toEqual(["b", "c", "a"]);
+    expect(state.buzzersOpen).toBe(false);
+  });
+
+  it("closes the buy-in when the window runs out, not only on the host", () => {
+    let state = uncover([player("a", 1000)], "a");
+    state = run(state, { type: "buzzWindowExpired" });
+    expect(state.phase).toBe("dailyDoubleWager");
+  });
+
+  it("asks everyone who bought in for a wager, bounded by their own score", () => {
+    let state = uncover([player("a", 8000), player("b", 100)], "a", ["b"]);
     state = run(
       state,
-      { type: "pickClue", clueId: "r0c0q3" },
+      { type: "closeBuyIn" },
       { type: "submitWager", playerId: "a", amount: 999_999 },
+      { type: "submitWager", playerId: "b", amount: 999_999 },
     );
-    // Score is 300, board top value is 1000, so the ceiling is 1000.
-    expect(state.wagers["a"]).toBe(1000);
-    expect(state.phase).toBe("clue");
+    // a can bet their whole score; b has $100, so their ceiling is the board
+    // maximum rather than a's pile.
+    expect(state.wagers["a"]).toBe(8000);
+    expect(state.wagers["b"]).toBe(1000);
   });
 
   it("clamps an under-sized wager up to $5", () => {
-    let state = seated([player("a", 300)], game);
+    let state = uncover([player("a", 300)], "a");
     state = run(
       state,
-      { type: "pickClue", clueId: "r0c0q3" },
+      { type: "closeBuyIn" },
       { type: "submitWager", playerId: "a", amount: 0 },
     );
     expect(state.wagers["a"]).toBe(5);
   });
 
-  it("pays the wager, not the clue value", () => {
-    let state = seated([player("a", 2000)], game);
+  it("takes no wager from a player who never bought in", () => {
+    let state = uncover([player("a", 1000), player("b", 400)], "a");
     state = run(
       state,
-      { type: "pickClue", clueId: "r0c0q3" },
-      { type: "submitWager", playerId: "a", amount: 1500 },
-      { type: "judge", correct: true },
+      { type: "closeBuyIn" },
+      { type: "submitWager", playerId: "b", amount: 300 },
     );
-    expect(scoreOf(state, "a")).toBe(3500);
+    expect(state.wagers["b"]).toBeUndefined();
   });
 
-  it("ends the clue immediately when the wagering player misses it", () => {
-    let state = seated([player("a", 2000), player("b", 2000)], game);
+  it("shows nobody the clue until every wager is in", () => {
+    let state = uncover([player("a", 1000), player("b", 400)], "a", ["b"]);
     state = run(
       state,
-      { type: "pickClue", clueId: "r0c0q3" },
-      { type: "submitWager", playerId: "a", amount: 1500 },
-      { type: "judge", correct: false },
+      { type: "closeBuyIn" },
+      { type: "submitWager", playerId: "a", amount: 500 },
+      { type: "revealWrittenClue", at: 5_000 },
     );
-    expect(scoreOf(state, "a")).toBe(500);
-    expect(scoreOf(state, "b")).toBe(2000); // nobody else was ever in for it
-    expect(state.phase).toBe("clueResolved");
-  });
-
-  /**
-   * Anyone may take the Daily Double, not only whoever held the board.
-   *
-   * The show gives it to the player who uncovered it, but that assumes the
-   * board knows who that was. Here control goes stale - the host picks on
-   * someone's behalf, or the last clue went unanswered - and a wager prompt
-   * stuck on the wrong phone stops the game dead.
-   */
-  it("accepts a wager from any player, and gives them the clue", () => {
-    let state = seated([player("a", 1000), player("b", 400)], game);
-    state = { ...state, controlPlayerId: "a" };
-    state = run(state, { type: "pickClue", clueId: "r0c0q3" });
+    // A wager placed after seeing the question is not a wager.
     expect(state.phase).toBe("dailyDoubleWager");
 
-    state = run(state, { type: "submitWager", playerId: "b", amount: 300 });
-    expect(state.phase).toBe("clue");
-    expect(state.answeringPlayerId).toBe("b");
-    expect(state.wagers["b"]).toBe(300);
-  });
-
-  /** The bounds follow whoever actually wagered, not whoever had the board. */
-  it("bounds the wager by the wagering player's own score", () => {
-    let state = seated([player("a", 8000), player("b", 100)], game);
-    state = { ...state, controlPlayerId: "a" };
     state = run(
       state,
-      { type: "pickClue", clueId: "r0c0q3" },
-      { type: "submitWager", playerId: "b", amount: 9999 },
+      { type: "submitWager", playerId: "b", amount: 200 },
+      { type: "revealWrittenClue", at: 5_000 },
     );
-    // b has $100, so the ceiling is the board maximum rather than a's score.
-    expect(state.wagers["b"]).toBe(1000);
+    expect(state.phase).toBe("dailyDoubleClue");
+    expect(state.finalDueAt).toBe(5_000 + FINAL_THINK_MS);
+  });
+
+  /** The full round, which is the thing worth pinning down. */
+  function playThrough(correct: Record<string, boolean>): GameState {
+    let state = uncover([player("a", 2000), player("b", 1000)], "a", ["b"]);
+    state = run(
+      state,
+      { type: "closeBuyIn" },
+      { type: "submitWager", playerId: "a", amount: 1500 },
+      { type: "submitWager", playerId: "b", amount: 400 },
+      { type: "revealWrittenClue", at: 0 },
+      { type: "submitWrittenResponse", playerId: "a", response: "What is A?" },
+      { type: "submitWrittenResponse", playerId: "b", response: "What is B?" },
+      { type: "beginWrittenReveal" },
+    );
+    for (const player of revealOrder(state)) {
+      state = run(state, {
+        type: "judgeWritten",
+        correct: correct[player.id] ?? false,
+      });
+    }
+    return state;
+  }
+
+  it("pays each player their own wager, not the clue value", () => {
+    const state = playThrough({ a: true, b: false });
+    expect(scoreOf(state, "a")).toBe(3500);
+    expect(scoreOf(state, "b")).toBe(600);
   });
 
   /**
-   * Nobody rings in on a Daily Double, so `resolveBuzz` - which is what starts
-   * the answer clock on an ordinary clue - never runs. Without a clock set here
-   * the clue arrived reading 0.0s and the player had no idea how long they had.
+   * The beat the whole redesign is for: every response ruled on, and only then
+   * the correct one. `revealCount` runs one past the field to say so.
    */
-  it("starts the answer clock when the wager is locked in", () => {
-    let state = seated([player("a", 1000)], game);
-    state = { ...state, controlPlayerId: "a" };
-    state = run(
-      state,
-      { type: "pickClue", clueId: "r0c0q3" },
-      { type: "submitWager", playerId: "a", amount: 500, at: 7_000 },
-    );
-    expect(state.answerDueAt).toBe(7_000 + ANSWER_WINDOW_MS);
+  it("stops on a beat with nobody spotlit, for the correct response", () => {
+    const state = playThrough({ a: true, b: true });
+    expect(state.phase).toBe("dailyDoubleReveal");
+    expect(state.revealCount).toBe(2);
+    expect(revealOrder(state)[state.revealCount]).toBeUndefined();
   });
 
-  it("does not open the buzzers", () => {
-    let state = seated([player("a", 2000)], game);
+  it("will not leave that beat early", () => {
+    let state = uncover([player("a", 2000), player("b", 1000)], "a", ["b"]);
     state = run(
       state,
-      { type: "pickClue", clueId: "r0c0q3" },
-      { type: "submitWager", playerId: "a", amount: 500 },
-      ...OPEN_BUZZERS,
+      { type: "closeBuyIn" },
+      { type: "submitWager", playerId: "a", amount: 100 },
+      { type: "submitWager", playerId: "b", amount: 100 },
+      { type: "revealWrittenClue", at: 0 },
+      { type: "beginWrittenReveal" },
+      { type: "judgeWritten", correct: true },
+      // One of the two has been ruled on; the round is not over.
+      { type: "finishWrittenReveal" },
     );
-    expect(state.buzzersOpen).toBe(false);
+    expect(state.phase).toBe("dailyDoubleReveal");
+  });
+
+  it("hands the board back to a correct picker, and reveals the answer", () => {
+    let state = playThrough({ a: true, b: true });
+    state = run(state, { type: "finishWrittenReveal" });
+    expect(state.phase).toBe("clueResolved");
+    expect(state.answerRevealed).toBe(true);
+    // Both were right; the picker keeps their own board.
+    expect(state.controlPlayerId).toBe("a");
+  });
+
+  it("gives the board to somebody else when the picker missed it", () => {
+    let state = playThrough({ a: false, b: true });
+    state = run(state, { type: "finishWrittenReveal" });
+    expect(state.controlPlayerId).toBe("b");
+  });
+
+  /**
+   * Nobody right leaves a picker who got their own pick wrong holding the
+   * board, so they are marked missed and `backToBoard` draws somebody new -
+   * the rule that already exists for an ordinary clue.
+   */
+  it("costs a picker the board when nobody got it right", () => {
+    let state = playThrough({ a: false, b: false });
+    state = run(state, { type: "finishWrittenReveal" });
+    expect(state.lockedOutPlayerIds).toContain("a");
+    state = run(state, { type: "backToBoard", nextPickerId: "b" });
+    expect(state.controlPlayerId).toBe("b");
+  });
+
+  it("never runs the count-in - a buy-in is not a race", () => {
+    const state = uncover([player("a", 2000)], "a");
+    expect(state.buzzArming).toBe(false);
+    // And `resolveBuzz` has nothing to resolve: buy-ins never queue.
+    expect(state.buzzQueue).toEqual([]);
   });
 });
 
@@ -663,14 +750,14 @@ describe("Final Jeopardy!", () => {
     state = run(
       state,
       { type: "submitWager", playerId: "a", amount: 500 },
-      { type: "revealFinalClue" },
+      { type: "revealWrittenClue" },
     );
     expect(state.phase).toBe("finalWager");
 
     state = run(
       state,
       { type: "submitWager", playerId: "b", amount: 100 },
-      { type: "revealFinalClue" },
+      { type: "revealWrittenClue" },
     );
     expect(state.phase).toBe("finalClue");
   });
@@ -693,7 +780,7 @@ describe("Final Jeopardy!", () => {
       player("b", 1000),
       player("c", 2000),
     ]);
-    expect(finalRevealOrder(state).map((p) => p.id)).toEqual(["b", "c", "a"]);
+    expect(revealOrder(state).map((p) => p.id)).toEqual(["b", "c", "a"]);
   });
 
   it("applies each wager as it is judged and ends at the podium", () => {
@@ -702,15 +789,25 @@ describe("Final Jeopardy!", () => {
       state,
       { type: "submitWager", playerId: "a", amount: 2000 },
       { type: "submitWager", playerId: "b", amount: 1000 },
-      { type: "revealFinalClue" },
-      { type: "beginFinalReveal" },
-      { type: "judgeFinal", correct: false }, // b, the trailing player, first
+      { type: "revealWrittenClue" },
+      { type: "beginWrittenReveal" },
+      { type: "judgeWritten", correct: false }, // b, the trailing player, first
     );
     expect(scoreOf(state, "b")).toBe(0);
     expect(state.phase).toBe("finalReveal");
 
-    state = reduce(state, { type: "judgeFinal", correct: true });
+    state = reduce(state, { type: "judgeWritten", correct: true });
     expect(scoreOf(state, "a")).toBe(5000);
+
+    /*
+     * Still on the Final screen, with nobody spotlit. That is the beat where
+     * the correct response goes up - it no longer sits above the reveal for the
+     * whole round, so the game would otherwise end without ever showing it.
+     */
+    expect(state.phase).toBe("finalReveal");
+    expect(state.revealCount).toBe(2);
+
+    state = reduce(state, { type: "finishWrittenReveal" });
     expect(state.phase).toBe("podium");
   });
 
@@ -719,10 +816,10 @@ describe("Final Jeopardy!", () => {
     state = run(
       state,
       { type: "submitWager", playerId: "a", amount: 100 },
-      { type: "revealFinalClue" },
-      { type: "submitFinalResponse", playerId: "b", response: "what is nope" },
+      { type: "revealWrittenClue" },
+      { type: "submitWrittenResponse", playerId: "b", response: "what is nope" },
     );
-    expect(state.finalResponses["b"]).toBeUndefined();
+    expect(state.writtenResponses["b"]).toBeUndefined();
   });
 });
 
@@ -760,10 +857,10 @@ describe("out-of-phase actions", () => {
       ...OPEN_BUZZERS,
       { type: "buzz", playerId: "a", offsetMs: 0 },
       { type: "nextRound" },
-      { type: "judgeFinal", correct: true },
+      { type: "judgeWritten", correct: true },
       { type: "backToBoard" },
-      { type: "revealFinalClue" },
-      { type: "submitFinalResponse", playerId: "a", response: "x" },
+      { type: "revealWrittenClue" },
+      { type: "submitWrittenResponse", playerId: "a", response: "x" },
     ];
     for (const action of actions) {
       expect(() => reduce(state, action)).not.toThrow();

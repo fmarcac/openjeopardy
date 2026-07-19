@@ -151,7 +151,7 @@ export class Room {
       wager: (playerId, amount) =>
         this.dispatch({ type: "submitWager", playerId, amount, at: Date.now() }),
       finalResponse: (playerId, response) =>
-        this.dispatch({ type: "submitFinalResponse", playerId, response }),
+        this.dispatch({ type: "submitWrittenResponse", playerId, response }),
     };
   }
 
@@ -301,10 +301,10 @@ export class Room {
           });
         return;
 
-      case "submitFinalResponse":
+      case "submitWrittenResponse":
         if (info.playerId) {
           this.dispatch({
-            type: "submitFinalResponse",
+            type: "submitWrittenResponse",
             playerId: info.playerId,
             response: message.response.trim().slice(0, 120),
           });
@@ -483,11 +483,29 @@ export class Room {
 
       case "pickClue":
         this.clearTimers();
-        this.dispatch({ type: "pickClue", clueId: action.clueId });
+        // `at` matters here now: uncovering a Daily Double opens a buy-in
+        // window, and the deadline for it is set by the reducer.
+        this.dispatch({
+          type: "pickClue",
+          clueId: action.clueId,
+          at: Date.now(),
+        });
         return;
 
-      case "revealFinalClue":
-        this.dispatch({ type: "revealFinalClue", at: Date.now() });
+      case "closeBuyIn":
+        this.clearTimer("buzzWindow");
+        this.dispatch({ type: "closeBuyIn" });
+        return;
+
+      case "beginWrittenReveal":
+        // The writing clock is over the moment the reveal starts, so its sting
+        // must not go off over the top of somebody's card being turned.
+        this.clearTimer("finalThink");
+        this.dispatch({ type: "beginWrittenReveal" });
+        return;
+
+      case "revealWrittenClue":
+        this.dispatch({ type: "revealWrittenClue", at: Date.now() });
         return;
 
       case "resetGame":
@@ -588,7 +606,8 @@ export class Room {
     if (this.state === before) return;
 
     // First buzz of this window starts the grace timer that picks the winner.
-    if (before.buzzQueue.length === 0) {
+    // A Daily Double buy-in has no winner to pick, so it never starts one.
+    if (this.state.phase === "clue" && before.buzzQueue.length === 0) {
       this.setTimer("buzzGrace", BUZZ_GRACE_MS, () => {
         this.dispatch({ type: "resolveBuzz", at: Date.now() });
         const answering = this.state.answeringPlayerId;
@@ -619,6 +638,11 @@ export class Room {
 
   /** Timers and cues that follow from a state change. */
   private afterTransition(before: GameState, after: GameState): void {
+    // A new clue wipes every handicap. The buy-in on a Daily Double opens with
+    // no count-in at all, so without this a handicap earned on the clue before
+    // could quietly refuse somebody's buy-in.
+    if (before.activeClueId !== after.activeClueId) this.earlyPresses.clear();
+
     // The host called for buzzers: run the three-count, then open them.
     if (!before.buzzArming && after.buzzArming) {
       // Every count-in starts everybody clean. A clue that reopens after a
@@ -660,14 +684,17 @@ export class Room {
     }
 
     if (before.phase !== after.phase) {
-      if (after.phase === "dailyDoubleWager")
+      // The sting plays when the square is uncovered, which is now the moment
+      // the buy-in opens rather than the moment one player is asked to wager.
+      if (after.phase === "dailyDoubleBuzz")
         this.broadcastEvent({ kind: "dailyDouble" });
       if (after.phase === "clue" && before.phase === "board")
         this.broadcastEvent({ kind: "clueOpened" });
       if (after.phase === "roundEnd") this.broadcastEvent({ kind: "roundEnd" });
       if (after.phase === "podium") this.broadcastEvent({ kind: "gameOver" });
 
-      if (after.phase === "finalClue") {
+      // Both written rounds get the think music and the sting that ends it.
+      if (after.phase === "finalClue" || after.phase === "dailyDoubleClue") {
         this.broadcastEvent({ kind: "finalThink" });
         this.setTimer("finalThink", FINAL_THINK_MS, () =>
           this.broadcastEvent({ kind: "timeUp" }),

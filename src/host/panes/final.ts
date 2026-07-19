@@ -42,46 +42,113 @@ export function renderRoundEnd({ view, act }: Cockpit): HTMLElement {
   );
 }
 
-/** A line per finalist: what we are still waiting on. */
+/** A line per player in the field: what we are still waiting on. */
 function waitingOn(
-  view: ClientView,
+  field: readonly ClientView["players"][number][],
   describe: (player: ClientView["players"][number]) => string,
 ): HTMLElement {
   return h(
     "div",
     { class: "wager-list" },
-    ...view.players
-      .filter((player) => player.isFinalist)
-      .map((player) => hint(describe(player))),
+    ...field.map((player) => hint(describe(player))),
   );
 }
 
-export function renderFinal(cockpit: Cockpit): HTMLElement {
-  const { view, act } = cockpit;
-  const final = view.final;
-  if (!final) return h("div");
+/** A wager the host types on somebody's behalf. Enter submits, same as a phone. */
+function wagerEntry(
+  name: string,
+  submit: (amount: number) => void,
+): HTMLElement {
+  const amount = h("input", {
+    class: "input",
+    type: "number",
+    placeholder: `Wager for ${name}`,
+    min: "0",
+  });
+  const send = () => {
+    const value = Number(amount.value);
+    if (Number.isFinite(value) && amount.value !== "") submit(value);
+  };
+  amount.addEventListener("keydown", (event) => {
+    if ((event as KeyboardEvent).key === "Enter") send();
+  });
+  return h(
+    "div",
+    { class: "wager-entry" },
+    amount,
+    button({ text: "Set", onClick: send }),
+  );
+}
 
-  const finalists = view.players.filter((player) => player.isFinalist);
+/**
+ * The cockpit for a written round - Final Jeopardy!, or a Daily Double.
+ *
+ * One pane for both, because they are one round with two names. The only things
+ * that vary are the eyebrow, and where the host goes when it is over: Final
+ * ends at the podium, a Daily Double hands the board back.
+ */
+export function renderWritten(cockpit: Cockpit): HTMLElement {
+  const { view, act } = cockpit;
+  const written = view.written;
+  if (!written) return h("div");
+
+  const isDaily = written.kind === "dailyDouble";
+  const field = view.players.filter((player) =>
+    written.revealOrder.includes(player.id),
+  );
   const container = h(
     "div",
     { class: "setup setup--fill" },
-    stageHead(final.category, "Final"),
+    stageHead(
+      written.category,
+      isDaily ? `Daily Double - ${money(written.value ?? 0)}` : "Final",
+    ),
   );
 
-  if (view.phase === "finalWager") {
+  // --- Buying in ------------------------------------------------------------
+  if (view.phase === "dailyDoubleBuzz") {
+    container.append(
+      eyebrow(`Buying in - ${field.length} so far`),
+      hint(
+        "Anyone can ring in to play this one. Whoever is in wagers blind and writes an answer.",
+      ),
+      waitingOn(field, (player) => `${player.name} - in`),
+      actions(
+        button({
+          text: "Close buy-in",
+          primary: true,
+          onClick: () => act({ type: "closeBuyIn" }),
+        }),
+      ),
+    );
+    return container;
+  }
+
+  // --- Wagering -------------------------------------------------------------
+  if (view.phase === "finalWager" || view.phase === "dailyDoubleWager") {
     container.append(
       eyebrow("Wagers"),
       waitingOn(
-        view,
+        field,
         (player) =>
           `${player.name} - ${player.hasWagered ? money(player.wager ?? 0) : "still wagering"} (max ${money(player.score)})`,
       ),
+      // A player without a phone in their hand - or one who would rather say it
+      // out loud - still has to be able to wager. This is that door, and it is
+      // per player because a written round asks the whole field at once.
+      ...field
+        .filter((player) => !player.hasWagered)
+        .map((player) =>
+          wagerEntry(player.name, (amount) =>
+            act({ type: "setWagerFor", playerId: player.id, amount }),
+          ),
+        ),
       actions(
         button({
           text: "Reveal the clue",
           primary: true,
-          disabled: finalists.some((player) => !player.hasWagered),
-          onClick: () => act({ type: "revealFinalClue" }),
+          disabled: field.some((player) => !player.hasWagered),
+          onClick: () => act({ type: "revealWrittenClue" }),
         }),
       ),
     );
@@ -89,14 +156,15 @@ export function renderFinal(cockpit: Cockpit): HTMLElement {
   }
 
   container.append(
-    h("div", { class: "clue-read", text: final.text ?? "" }),
-    answerBox("Correct response", final.answer ?? ""),
+    h("div", { class: "clue-read", text: written.text ?? "" }),
+    answerBox("Correct response", written.answer ?? ""),
   );
 
-  if (view.phase === "finalClue") {
+  // --- Writing --------------------------------------------------------------
+  if (view.phase === "finalClue" || view.phase === "dailyDoubleClue") {
     container.append(
       waitingOn(
-        view,
+        field,
         (player) =>
           `${player.name} - ${player.hasResponded ? "locked in" : "still writing"}`,
       ),
@@ -104,30 +172,55 @@ export function renderFinal(cockpit: Cockpit): HTMLElement {
         button({
           text: "Start revealing",
           primary: true,
-          onClick: () => act({ type: "beginFinalReveal" }),
+          onClick: () => act({ type: "beginWrittenReveal" }),
         }),
       ),
     );
     return container;
   }
 
+  // --- Revealing ------------------------------------------------------------
   const spotlight = view.players.find(
-    (player) => player.id === final.spotlightPlayerId,
+    (player) => player.id === written.spotlightPlayerId,
   );
+
   if (spotlight) {
     container.append(
       eyebrow(
-        `Revealing ${final.revealCount + 1} of ${final.revealOrder.length}`,
+        `Revealing ${written.revealCount + 1} of ${written.revealOrder.length}`,
       ),
       answerBox(
         `${spotlight.name} wrote`,
         spotlight.finalResponse || "(nothing)",
         `Wagered ${money(spotlight.wager ?? 0)}`,
       ),
-      judgeButtons((correct) => act({ type: "judgeFinal", correct })),
+      judgeButtons((correct) => act({ type: "judgeWritten", correct })),
     );
+    return container;
   }
 
+  /*
+   * Everyone has been ruled on, and the board is showing the correct response.
+   *
+   * This beat only exists because the answer is no longer up during the reveal
+   * - the room has just watched three people be right or wrong without being
+   * told what the answer was, and this is where they find out.
+   */
+  container.append(
+    eyebrow("The correct response is on the board"),
+    waitingOn(
+      field,
+      (player) =>
+        `${player.name} - ${player.writtenRuling ? "correct" : "wrong"}, ${money(player.score)}`,
+    ),
+    actions(
+      button({
+        text: isDaily ? "Back to the board" : "Show the podium",
+        primary: true,
+        onClick: () => act({ type: "finishWrittenReveal" }),
+      }),
+    ),
+  );
   return container;
 }
 

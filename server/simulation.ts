@@ -127,10 +127,6 @@ export class Simulation {
     this.timers.add(timer);
   }
 
-  private isBot(playerId: string | null): Bot | undefined {
-    return this.bots.find((bot) => bot.id === playerId);
-  }
-
   /** Driven from the room's own transition hook, after every state change. */
   react(before: GameState, after: GameState): void {
     if (this.bots.length === 0) return;
@@ -138,14 +134,24 @@ export class Simulation {
     // The buzzers just went live: everybody who fancies it races.
     if (!before.buzzersOpen && after.buzzersOpen) this.race(after);
 
-    // A clue ended - forget the race so the next one runs fresh.
-    if (before.activeClueId !== after.activeClueId) this.racedClueId = null;
+    // A clue ended - forget the race so the next one runs fresh, and forget
+    // last round's wagers and answers: a Daily Double is a written round now,
+    // so there can be several of them in one game.
+    if (before.activeClueId !== after.activeClueId) {
+      this.racedClueId = null;
+      this.wageredFor.clear();
+      this.respondedFor.clear();
+    }
 
     if (before.phase === after.phase) return;
 
+    // A Daily Double is a written round now, so the bots play it exactly the
+    // way they play Final: buy in, wager, write. Same three entry points a
+    // phone uses, so if any of it is broken, test mode shows it.
     if (after.phase === "dailyDoubleWager") this.wagerDailyDouble(after);
     if (after.phase === "finalWager") this.wagerFinal(after);
-    if (after.phase === "finalClue") this.answerFinal(after);
+    if (after.phase === "finalClue" || after.phase === "dailyDoubleClue")
+      this.answerFinal(after);
   }
 
   private race(state: GameState): void {
@@ -173,21 +179,25 @@ export class Simulation {
   }
 
   private wagerDailyDouble(state: GameState): void {
-    const bot = this.isBot(state.answeringPlayerId);
-    if (!bot) return;
-    const player = state.players.find((candidate) => candidate.id === bot.id);
     const round = currentRound(state);
-    if (!player || !round) return;
+    if (!round) return;
 
-    const { min, max } = dailyDoubleWagerBounds(player.score, round.topValue);
-    // Somewhere between a hedge and the lot, rounded to something a person
-    // would actually say out loud.
-    const amount = Math.max(min, Math.round(between(min, max) / 100) * 100);
+    // Everyone who bought in owes a wager, not just whoever picked the square.
+    for (const bot of this.bots) {
+      if (!state.writtenField.includes(bot.id)) continue;
+      const player = state.players.find((candidate) => candidate.id === bot.id);
+      if (!player) continue;
 
-    this.later(between(700, 1800), () => {
-      if (this.room.state.phase !== "dailyDoubleWager") return;
-      this.room.wager(bot.id, amount);
-    });
+      const { min, max } = dailyDoubleWagerBounds(player.score, round.topValue);
+      // Somewhere between a hedge and the lot, rounded to something a person
+      // would actually say out loud.
+      const amount = Math.max(min, Math.round(between(min, max) / 100) * 100);
+
+      this.later(between(700, 1800), () => {
+        if (this.room.state.phase !== "dailyDoubleWager") return;
+        this.room.wager(bot.id, amount);
+      });
+    }
   }
 
   private wagerFinal(state: GameState): void {
@@ -212,8 +222,10 @@ export class Simulation {
 
   private answerFinal(state: GameState): void {
     for (const bot of this.bots) {
-      const player = state.players.find((candidate) => candidate.id === bot.id);
-      if (!player || player.score <= 0) continue;
+      // The frozen field is the authority on who writes. On a Daily Double a
+      // bot in the red may well have bought in, and "score > 0" would have it
+      // sitting out a round it is actually playing.
+      if (!state.writtenField.includes(bot.id)) continue;
       if (this.respondedFor.has(bot.id)) continue;
       this.respondedFor.add(bot.id);
 
@@ -221,7 +233,8 @@ export class Simulation {
         FINAL_GUESSES[Math.floor(Math.random() * FINAL_GUESSES.length)] ?? "";
 
       this.later(between(1500, 6000), () => {
-        if (this.room.state.phase !== "finalClue") return;
+        const phase = this.room.state.phase;
+        if (phase !== "finalClue" && phase !== "dailyDoubleClue") return;
         this.room.finalResponse(bot.id, guess);
       });
     }

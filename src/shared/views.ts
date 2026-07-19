@@ -11,13 +11,16 @@
  */
 
 import type { Surface } from "./protocol.js";
+import type { Clue } from "./schema.js";
 import {
   activeClue,
   currentRound,
   dailyDoubleWagerBounds,
-  finalRevealOrder,
+  revealOrder,
   finalWagerBounds,
   isFinalEligible,
+  isWrittenPhase,
+  writtenKind,
   type GameState,
   type Phase,
   type Player,
@@ -52,6 +55,14 @@ export interface PlayerView {
   readonly finalResponse?: string;
   readonly hasResponded?: boolean;
   readonly isFinalist?: boolean;
+  /**
+   * How the host ruled on this player's written response, once it is public.
+   *
+   * Stays on screen after the spotlight moves on - the reveal walks the field
+   * and the ticks and crosses accumulate behind it, which is what turns three
+   * separate rulings into a scoreboard the room can read at a glance.
+   */
+  readonly writtenRuling?: boolean;
 }
 
 /**
@@ -103,17 +114,31 @@ export interface ClueView {
   readonly rowIndex: number;
 }
 
-export interface FinalView {
+/**
+ * A round where the field writes: Final Jeopardy!, or a Daily Double.
+ *
+ * Both run identically - buy in, wager blind, write, reveal one at a time - so
+ * both project into this one shape and every surface renders them with the same
+ * code. `kind` exists only so the screen can be titled correctly and so a Daily
+ * Double can show the square's value.
+ */
+export interface WrittenView {
+  readonly kind: "dailyDouble" | "final";
   readonly category: string;
+  /** The value of the square, for a Daily Double. */
+  readonly value?: number;
   /** Only present once the clue is on screen. */
   readonly text?: string;
+  /** Only present once every response has been revealed - the last beat. */
   readonly answer?: string;
   readonly image?: string;
   readonly audio?: string;
   readonly revealCount: number;
   readonly revealOrder: readonly string[];
-  /** Whoever is being revealed right now, during `finalReveal`. */
+  /** Whoever is being revealed right now. Null once the field is exhausted. */
   readonly spotlightPlayerId: string | null;
+  /** The correct response is up: the reveal is done and the room is looking at it. */
+  readonly answerShown: boolean;
 }
 
 export interface MeView {
@@ -140,6 +165,8 @@ export interface MeView {
   readonly wager?: number;
   readonly finalResponse?: string;
   readonly isFinalist: boolean;
+  /** In the field of the written round on screen. */
+  readonly inWrittenRound: boolean;
   readonly awaitingFinalResponse: boolean;
 }
 
@@ -178,7 +205,7 @@ export interface ClientView {
   readonly finalDueAt: number | null;
   /** Who rang in on the clue on screen, fastest first. Empty between clues. */
   readonly buzzRace: readonly BuzzRaceEntry[];
-  readonly final: FinalView | null;
+  readonly written: WrittenView | null;
   readonly me: MeView | null;
 }
 
@@ -212,13 +239,22 @@ function buzzRace(state: GameState): BuzzRaceEntry[] {
  * order stays hidden, because the tension of working up the field is the whole
  * point of the round.
  */
-function revealedFinalists(state: GameState): Set<string> {
-  if (state.phase !== "finalReveal" && state.phase !== "podium")
-    return new Set();
-  const order = finalRevealOrder(state);
+function revealedWriters(state: GameState): Set<string> {
+  const REVEALING: Phase[] = [
+    "finalReveal",
+    "dailyDoubleReveal",
+    "podium",
+    // A Daily Double lands here with the correct response up and the whole
+    // field's rulings still on screen; they must not blank out on the way.
+    "clueResolved",
+  ];
+  if (!REVEALING.includes(state.phase)) return new Set();
+  const order = revealOrder(state);
   // The spotlighted player counts as revealed - the board is showing them now.
   const upTo =
-    state.phase === "podium" ? order.length : state.finalRevealCount + 1;
+    state.phase === "finalReveal" || state.phase === "dailyDoubleReveal"
+      ? state.revealCount + 1
+      : order.length;
   return new Set(order.slice(0, upTo).map((player) => player.id));
 }
 
@@ -277,7 +313,8 @@ function projectPlayer(
   // Whether someone has *submitted* is public - it's the "waiting on Priya"
   // signal the room needs. What they submitted is not, until the reveal.
   const hasWagered = state.wagers[player.id] !== undefined;
-  const hasResponded = state.finalResponses[player.id] !== undefined;
+  const hasResponded = state.writtenResponses[player.id] !== undefined;
+  const ruling = state.writtenRulings[player.id];
 
   if (!includePrivate) {
     return {
@@ -296,9 +333,10 @@ function projectPlayer(
       ...(revealed
         ? {
             wager: state.wagers[player.id] ?? 0,
-            ...(state.finalResponses[player.id] !== undefined
-              ? { finalResponse: state.finalResponses[player.id] }
+            ...(state.writtenResponses[player.id] !== undefined
+              ? { finalResponse: state.writtenResponses[player.id] }
               : {}),
+            ...(ruling !== undefined ? { writtenRuling: ruling } : {}),
           }
         : {}),
     };
@@ -312,9 +350,10 @@ function projectPlayer(
     ...(state.wagers[player.id] !== undefined
       ? { wager: state.wagers[player.id] }
       : {}),
-    ...(state.finalResponses[player.id] !== undefined
-      ? { finalResponse: state.finalResponses[player.id] }
+    ...(state.writtenResponses[player.id] !== undefined
+      ? { finalResponse: state.writtenResponses[player.id] }
       : {}),
+    ...(ruling !== undefined ? { writtenRuling: ruling } : {}),
   };
 }
 
@@ -353,8 +392,13 @@ function projectClue(state: GameState, surface: Surface): ClueView | null {
 
   // Phones get the shape of the clue but never its text - the clue is on the
   // big screen, and a phone that knows the clue early is a phone that cheats.
-  const wagering = state.phase === "dailyDoubleWager";
-  const showText = surface === "host" || (surface === "board" && !wagering);
+  //
+  // A Daily Double is held back through its whole buy-in and wager: betting on
+  // a clue you can already read is not a bet, and the room is looking at the
+  // same board the field is.
+  const unbet =
+    state.phase === "dailyDoubleBuzz" || state.phase === "dailyDoubleWager";
+  const showText = surface === "host" || (surface === "board" && !unbet);
   const showAnswer =
     surface === "host" || (surface === "board" && state.answerRevealed);
 
@@ -372,42 +416,85 @@ function projectClue(state: GameState, surface: Surface): ClueView | null {
   };
 }
 
-const FINAL_PHASES = new Set<Phase>([
+/**
+ * The written round on screen - Final Jeopardy!, or a Daily Double.
+ *
+ * One shape for both, because they are now the same round: a field of players
+ * wagers blind, writes an answer, and is revealed one at a time. The surfaces
+ * render it from `kind` and never have to know which phase they are in.
+ *
+ * `podium` is included so the board can still show the Final answer behind the
+ * standings, and `clueResolved` so a Daily Double's rulings survive the beat
+ * where the room is looking at the correct response.
+ */
+const WRITTEN_VIEW_PHASES = new Set<Phase>([
+  "dailyDoubleBuzz",
+  "dailyDoubleWager",
+  "dailyDoubleClue",
+  "dailyDoubleReveal",
   "finalWager",
   "finalClue",
   "finalReveal",
   "podium",
 ]);
 
-function projectFinal(state: GameState, surface: Surface): FinalView | null {
-  if (!state.game || !FINAL_PHASES.has(state.phase)) return null;
-  const final = state.game.final;
-  const order = finalRevealOrder(state);
+function projectWritten(state: GameState, surface: Surface): WrittenView | null {
+  if (!state.game || !WRITTEN_VIEW_PHASES.has(state.phase)) return null;
+  const kind = writtenKind(state.phase) ?? "final";
+  const clue = kind === "final" ? state.game.final : activeClue(state);
+  if (!clue) return null;
+
+  const round = currentRound(state);
+  const category =
+    kind === "final"
+      ? state.game.final.category
+      : (round?.categories[(clue as Clue).categoryIndex]?.name ?? "");
+
+  const order = revealOrder(state);
+  const revealing =
+    state.phase === "finalReveal" || state.phase === "dailyDoubleReveal";
+  // Nobody left to spotlight: every response has been ruled on, and this is the
+  // beat the correct response belongs to.
+  const finished = revealing && state.revealCount >= order.length;
 
   // The clue itself appears on phones too - players type their response there,
-  // and glancing between a phone and a screen 30 seconds is a bad 30 seconds.
+  // and glancing between a phone and a screen for thirty seconds is a bad
+  // thirty seconds. Not before the wagers are in, though: a wager placed after
+  // seeing the question is not a wager.
+  const wagering =
+    state.phase === "finalWager" ||
+    state.phase === "dailyDoubleWager" ||
+    state.phase === "dailyDoubleBuzz";
   const showText =
     surface === "host" ||
-    (state.phase !== "finalWager" &&
-      (surface === "board" || surface === "buzz"));
-  const showAnswer =
-    surface === "host" ||
-    (surface === "board" &&
-      state.phase !== "finalClue" &&
-      state.phase !== "finalWager");
+    (!wagering && (surface === "board" || surface === "buzz"));
+
+  /*
+   * The correct response is the last thing the room sees, not the first.
+   *
+   * It used to sit above the reveal for the whole of Final, which meant the
+   * answer was public before a single player's card was turned over and the
+   * only thing left to watch was arithmetic. Now the board earns it: every
+   * response is shown and ruled on, and the answer lands once at the end.
+   *
+   * The host is the exception and always has it - they are the one ruling.
+   */
+  const showAnswer = surface === "host" || (surface === "board" && (finished || state.phase === "podium"));
 
   return {
-    category: final.category,
-    ...(showText ? { text: final.clue } : {}),
-    ...(showAnswer ? { answer: final.answer } : {}),
-    ...(showText && final.image ? { image: final.image } : {}),
-    ...(showText && final.audio ? { audio: final.audio } : {}),
-    revealCount: state.finalRevealCount,
+    kind,
+    category,
+    ...(kind === "dailyDouble" ? { value: (clue as Clue).value } : {}),
+    ...(showText ? { text: clue.clue } : {}),
+    ...(showAnswer ? { answer: clue.answer } : {}),
+    ...(showText && clue.image ? { image: clue.image } : {}),
+    ...(showText && clue.audio ? { audio: clue.audio } : {}),
+    revealCount: state.revealCount,
     revealOrder: order.map((player) => player.id),
-    spotlightPlayerId:
-      state.phase === "finalReveal"
-        ? (order[state.finalRevealCount]?.id ?? null)
-        : null,
+    spotlightPlayerId: revealing
+      ? (order[state.revealCount]?.id ?? null)
+      : null,
+    answerShown: showAnswer,
   };
 }
 
@@ -421,20 +508,19 @@ function projectMe(
   if (!player) return null;
 
   const round = currentRound(state);
-  const owesDailyDouble =
-    state.phase === "dailyDoubleWager" && state.answeringPlayerId === player.id;
-  const owesFinalWager =
-    state.phase === "finalWager" &&
-    isFinalEligible(player) &&
-    state.wagers[player.id] === undefined;
+  // A written round asks its whole field for a wager, not one player. On a
+  // Daily Double the field is whoever bought in; in Final it is whoever was in
+  // the black when the round was frozen.
+  const inField = state.writtenField.includes(player.id);
+  const owesWager = inField && state.wagers[player.id] === undefined;
 
   let wagerPrompt: MeView["wagerPrompt"];
-  if (owesDailyDouble && round) {
+  if (state.phase === "dailyDoubleWager" && owesWager && round) {
     wagerPrompt = {
       ...dailyDoubleWagerBounds(player.score, round.topValue),
       label: "Daily Double",
     };
-  } else if (owesFinalWager) {
+  } else if (state.phase === "finalWager" && owesWager) {
     wagerPrompt = {
       ...finalWagerBounds(player.score),
       label: "Final Jeopardy!",
@@ -449,10 +535,15 @@ function projectMe(
     rank: places.get(player.id) ?? 1,
     fieldSize: state.players.length,
     canBuzz:
-      state.phase === "clue" &&
-      state.buzzersOpen &&
-      state.answeringPlayerId === null &&
-      !state.lockedOutPlayerIds.includes(player.id),
+      // A Daily Double's buzzer buys you in rather than winning you the clue,
+      // so it stays live for anybody who has not already bought in.
+      (state.phase === "dailyDoubleBuzz" &&
+        state.buzzersOpen &&
+        !state.writtenField.includes(player.id)) ||
+      (state.phase === "clue" &&
+        state.buzzersOpen &&
+        state.answeringPlayerId === null &&
+        !state.lockedOutPlayerIds.includes(player.id)),
     isAnswering: state.answeringPlayerId === player.id,
     lockedOut: state.lockedOutPlayerIds.includes(player.id),
     hasControl: state.controlPlayerId === player.id,
@@ -465,14 +556,19 @@ function projectMe(
     ...(state.wagers[player.id] !== undefined
       ? { wager: state.wagers[player.id] }
       : {}),
-    ...(state.finalResponses[player.id] !== undefined
-      ? { finalResponse: state.finalResponses[player.id] }
+    ...(state.writtenResponses[player.id] !== undefined
+      ? { finalResponse: state.writtenResponses[player.id] }
       : {}),
-    isFinalist: isFinalEligible(player),
+    // "Am I in this round at all?" - the question the phone answers with either
+    // a screen to type on or "you're out of this one".
+    isFinalist: isWrittenPhase(state.phase)
+      ? inField
+      : isFinalEligible(player),
+    inWrittenRound: inField,
     awaitingFinalResponse:
-      state.phase === "finalClue" &&
-      isFinalEligible(player) &&
-      state.finalResponses[player.id] === undefined,
+      (state.phase === "finalClue" || state.phase === "dailyDoubleClue") &&
+      inField &&
+      state.writtenResponses[player.id] === undefined,
   };
 }
 
@@ -494,7 +590,7 @@ export function project(
 ): ClientView {
   const deltas = buzzDeltas(state);
   const places = ranks(state);
-  const revealed = revealedFinalists(state);
+  const revealed = revealedWriters(state);
   const includePrivate = surface === "host";
   const { bank, botIds, testMode = false } = extras;
 
@@ -534,7 +630,7 @@ export function project(
     answerDueAt: state.answerDueAt,
     finalDueAt: state.finalDueAt,
     buzzRace: buzzRace(state),
-    final: projectFinal(state, surface),
+    written: projectWritten(state, surface),
     me: surface === "buzz" ? projectMe(state, playerId, places) : null,
   };
 }

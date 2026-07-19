@@ -112,7 +112,8 @@ export function applyEarlyPress(
     lastPressAt: at,
   };
 }
-/** The Final Jeopardy! think cue. */
+
+/** How long a written round gets to write - Final Jeopardy!, or a Daily Double. */
 export const FINAL_THINK_MS = 30_000;
 
 export type Phase =
@@ -121,13 +122,42 @@ export type Phase =
   | "categoryReveal"
   | "board"
   | "clue"
+  /*
+   * A Daily Double is a written round now, and runs the same four beats Final
+   * Jeopardy! does: buy in, wager blind, write, reveal. The show gives it to
+   * whoever uncovered the square alone; here anybody may buy in, which turns
+   * the one clue nobody else could play into the one everybody plays at once.
+   */
+  | "dailyDoubleBuzz"
   | "dailyDoubleWager"
+  | "dailyDoubleClue"
+  | "dailyDoubleReveal"
   | "clueResolved"
   | "roundEnd"
   | "finalWager"
   | "finalClue"
   | "finalReveal"
   | "podium";
+
+/** The phases where a field of players is wagering, writing, or being revealed. */
+export function isWrittenPhase(phase: Phase): boolean {
+  return (
+    phase === "dailyDoubleBuzz" ||
+    phase === "dailyDoubleWager" ||
+    phase === "dailyDoubleClue" ||
+    phase === "dailyDoubleReveal" ||
+    phase === "finalWager" ||
+    phase === "finalClue" ||
+    phase === "finalReveal"
+  );
+}
+
+/** Which written round is on screen, for the surfaces that have to title it. */
+export function writtenKind(phase: Phase): "dailyDouble" | "final" | null {
+  if (phase.startsWith("dailyDouble")) return "dailyDouble";
+  if (phase.startsWith("final")) return "final";
+  return null;
+}
 
 export interface Player {
   readonly id: string;
@@ -194,11 +224,15 @@ export interface GameState {
   /** Whoever is currently on the hook to answer - the head of the queue. */
   readonly answeringPlayerId: string | null;
   /**
-   * Who plays Final Jeopardy!, in reveal order, frozen when Final begins.
-   * It has to be frozen: judging the trailing player can drop them to $0, and a
-   * recomputed "who is eligible" list would drop them out of their own reveal.
+   * Who is playing the written round on screen, in reveal order.
+   *
+   * Frozen when the round begins, and it has to be: judging the trailing player
+   * can drop them to $0, and a recomputed "who is eligible" list would drop
+   * them out of their own reveal. Shared by Final Jeopardy! and the Daily
+   * Double, which is the whole reason a Daily Double now needs it - it is the
+   * set of players who bought in, and everyone else sits the clue out.
    */
-  readonly finalOrder: readonly string[];
+  readonly writtenField: readonly string[];
   /** Players who have already answered this clue wrong and cannot buzz again. */
   readonly lockedOutPlayerIds: readonly string[];
   readonly answerRevealed: boolean;
@@ -207,9 +241,24 @@ export interface GameState {
 
   /** Daily Double and Final Jeopardy! wagers, by player id. */
   readonly wagers: Readonly<Record<string, number>>;
-  readonly finalResponses: Readonly<Record<string, string>>;
-  /** How many Final Jeopardy! responses the host has revealed so far. */
-  readonly finalRevealCount: number;
+  /** What each player wrote, in whichever written round is on screen. */
+  readonly writtenResponses: Readonly<Record<string, string>>;
+  /**
+   * How the host ruled on each written response, once it has been revealed.
+   *
+   * Kept rather than folded straight into the score, because the board has to
+   * go on showing the tick or the cross beside a name after the spotlight has
+   * moved on - the whole field stays on screen while the reveal walks it.
+   */
+  readonly writtenRulings: Readonly<Record<string, boolean>>;
+  /**
+   * How many written responses the host has revealed and ruled on.
+   *
+   * Doubles as the index of whoever is in the spotlight, so once it reaches the
+   * size of the field there is nobody left to show - which is the beat where
+   * the correct response finally goes up.
+   */
+  readonly revealCount: number;
 }
 
 export function initialState(roomCode: string): GameState {
@@ -233,10 +282,11 @@ export function initialState(roomCode: string): GameState {
     lockedOutPlayerIds: [],
     answerRevealed: false,
     controlPlayerId: null,
-    finalOrder: [],
+    writtenField: [],
     wagers: {},
-    finalResponses: {},
-    finalRevealCount: 0,
+    writtenResponses: {},
+    writtenRulings: {},
+    revealCount: 0,
   };
 }
 
@@ -303,13 +353,16 @@ export function isFinalEligible(player: Player): boolean {
 }
 
 /**
- * Who is playing Final Jeopardy!. Before the round starts this is whoever is
- * currently in the black; once it starts it is the frozen roster, so that
- * judging cannot change the field mid-round.
+ * Who is playing the written round on screen, in reveal order.
+ *
+ * Once a round has begun this is the frozen roster, so judging cannot change
+ * the field mid-round. Before it begins - which only happens for Final, where
+ * the host needs to see the field while setting wagers - it falls back to
+ * whoever is currently in the black.
  */
-export function finalists(state: GameState): readonly Player[] {
-  if (state.finalOrder.length > 0) {
-    return state.finalOrder
+export function fieldPlayers(state: GameState): readonly Player[] {
+  if (state.writtenField.length > 0) {
+    return state.writtenField
       .map((id) => findPlayer(state, id))
       .filter((player): player is Player => player !== null);
   }
@@ -317,11 +370,25 @@ export function finalists(state: GameState): readonly Player[] {
 }
 
 /** Responses are revealed lowest score first, the way the show builds tension. */
-export function finalRevealOrder(state: GameState): readonly Player[] {
-  if (state.finalOrder.length > 0) return finalists(state);
-  return [...finalists(state)].sort(
+export function revealOrder(state: GameState): readonly Player[] {
+  if (state.writtenField.length > 0) return fieldPlayers(state);
+  return [...fieldPlayers(state)].sort(
     (a, b) => a.score - b.score || a.name.localeCompare(b.name),
   );
+}
+
+/** Lowest score first, ties by name - how a field is frozen into reveal order. */
+function byScoreThenName(a: Player, b: Player): number {
+  return a.score - b.score || a.name.localeCompare(b.name);
+}
+
+/** Everybody in the written round has locked something in. */
+function allSubmitted(
+  state: GameState,
+  values: Readonly<Record<string, unknown>>,
+): boolean {
+  const field = fieldPlayers(state);
+  return field.length > 0 && field.every((p) => values[p.id] !== undefined);
 }
 
 /** What's at stake for the player on the hook right now. */
@@ -350,7 +417,7 @@ export type Action =
   | { type: "advanceIntro" }
   /** Jump straight to a live board, skipping the rest of the showcase. */
   | { type: "skipReveal" }
-  | { type: "pickClue"; clueId: string }
+  | { type: "pickClue"; clueId: string; at?: number }
   | { type: "submitWager"; playerId: string; amount: number; at?: number }
   // `at` is the server's clock at dispatch. It's passed in rather than read so
   // this file stays pure and the tests stay deterministic; it defaults to 0.
@@ -368,10 +435,16 @@ export type Action =
   | { type: "backToBoard"; nextPickerId?: string }
   | { type: "nextRound" }
   | { type: "startFinal" }
-  | { type: "submitFinalResponse"; playerId: string; response: string }
-  | { type: "revealFinalClue"; at?: number }
-  | { type: "beginFinalReveal" }
-  | { type: "judgeFinal"; correct: boolean }
+  // --- Written rounds: Final Jeopardy!, and a Daily Double -------------------
+  /** Stop taking buy-ins on a Daily Double and freeze the field. */
+  | { type: "closeBuyIn" }
+  | { type: "submitWrittenResponse"; playerId: string; response: string }
+  /** Show the clue and start the writing clock, once every wager is in. */
+  | { type: "revealWrittenClue"; at?: number }
+  | { type: "beginWrittenReveal" }
+  | { type: "judgeWritten"; correct: boolean }
+  /** Leave the last reveal - where the correct response is showing - and move on. */
+  | { type: "finishWrittenReveal" }
   | { type: "resetGame" };
 
 function mapPlayer(
@@ -409,6 +482,24 @@ function clueReset(): Pick<
     answeringPlayerId: null,
     lockedOutPlayerIds: [],
     answerRevealed: false,
+  };
+}
+
+/** Clear everything scoped to one written round. */
+function writtenReset(): Pick<
+  GameState,
+  | "writtenField"
+  | "writtenResponses"
+  | "writtenRulings"
+  | "revealCount"
+  | "wagers"
+> {
+  return {
+    writtenField: [],
+    writtenResponses: {},
+    writtenRulings: {},
+    revealCount: 0,
+    wagers: {},
   };
 }
 
@@ -538,17 +629,33 @@ export function reduce(state: GameState, action: Action): GameState {
       const clue = findClue(state, action.clueId);
       if (!clue) return state;
 
-      // A Daily Double is played only by whoever uncovered it, and they wager
-      // before seeing the clue. With nobody in control yet (first pick of the
-      // round), the host assigns it by picking on someone's behalf.
+      /*
+       * A Daily Double opens for buy-ins rather than going straight to a wager.
+       *
+       * The show hands it to whoever uncovered the square and nobody else gets
+       * to play, which on a night with five people at a table means four of
+       * them watch. Here the buzzers open as an *opt-in* - press to be in, and
+       * everyone who is in wagers blind and writes an answer, exactly as they
+       * would in Final.
+       *
+       * Whoever picked is in automatically. They found it, and making somebody
+       * race for their own Daily Double is the sort of rule that ends an
+       * evening. With nobody in control yet - the first pick of a round - the
+       * host has picked on someone's behalf and that player is the one seeded.
+       */
       if (clue.dailyDouble) {
+        const picker = state.controlPlayerId ?? state.players[0]?.id ?? null;
         return {
           ...state,
           ...clueReset(),
-          phase: "dailyDoubleWager",
+          ...writtenReset(),
+          phase: "dailyDoubleBuzz",
           activeClueId: clue.id,
-          answeringPlayerId:
-            state.controlPlayerId ?? state.players[0]?.id ?? null,
+          // Not a race, so no count-in and no grace window: the buzzers are
+          // simply open, and the only question each player answers is "in?".
+          buzzersOpen: true,
+          buzzClosesAt: (action.at ?? 0) + BUZZ_WINDOW_MS,
+          writtenField: picker ? [picker] : [],
         };
       }
 
@@ -562,36 +669,18 @@ export function reduce(state: GameState, action: Action): GameState {
       if (state.phase === "dailyDoubleWager") {
         const round = currentRound(state);
         if (!round) return state;
+        // Only the players who bought in are wagering, and each is bounded by
+        // their *own* score - the same rule Final uses, and the reason the
+        // wager has to be taken before anybody sees the clue.
+        if (!state.writtenField.includes(action.playerId)) return state;
 
-        /*
-         * Anyone may take the Daily Double, not only whoever held the board.
-         *
-         * The show gives it to the player who uncovered it, but that assumes
-         * the board knows who that was. Here control can be stale - the host
-         * picked on someone's behalf, or the previous clue went unanswered -
-         * and a wager prompt stuck on the wrong phone stops the game dead.
-         * Whoever wagers takes the clue, and the bounds are computed from
-         * *their* score.
-         */
         const { min, max } = dailyDoubleWagerBounds(
           player.score,
           round.topValue,
         );
 
-        /*
-         * The answer clock starts now, not when the buzzers would have opened.
-         *
-         * Nobody rings in on a Daily Double, so `resolveBuzz` - which is what
-         * sets `answerDueAt` on an ordinary clue - never runs. Without this the
-         * clue arrived with a clock reading 0.0s and the player had no idea how
-         * long they had. It begins the moment the wager is locked in, which is
-         * the moment they first see the question.
-         */
         return {
           ...state,
-          phase: "clue",
-          answeringPlayerId: action.playerId,
-          answerDueAt: (action.at ?? 0) + ANSWER_WINDOW_MS,
           wagers: {
             ...state.wagers,
             [action.playerId]: clamp(Math.round(action.amount), min, max),
@@ -646,6 +735,22 @@ export function reduce(state: GameState, action: Action): GameState {
     }
 
     case "buzz": {
+      /*
+       * On a Daily Double the buzzer buys you in rather than winning you the
+       * clue. There is no race to arbitrate and nobody to beat, so the press
+       * goes straight into the field: no queue, no grace window, no winner.
+       * Pressing twice is not an error - you are simply already in.
+       */
+      if (state.phase === "dailyDoubleBuzz") {
+        if (!state.buzzersOpen) return state;
+        if (!findPlayer(state, action.playerId)) return state;
+        if (state.writtenField.includes(action.playerId)) return state;
+        return {
+          ...state,
+          writtenField: [...state.writtenField, action.playerId],
+        };
+      }
+
       if (state.phase !== "clue" || !state.buzzersOpen) return state;
       if (state.answeringPlayerId !== null) return state;
       if (state.lockedOutPlayerIds.includes(action.playerId)) return state;
@@ -682,7 +787,23 @@ export function reduce(state: GameState, action: Action): GameState {
       };
     }
 
+    case "closeBuyIn":
     case "buzzWindowExpired": {
+      // The buy-in window closing is the moment a Daily Double's field is
+      // frozen. Sorted lowest score first here, once, so the reveal builds the
+      // same way Final's does rather than following the order thumbs landed in.
+      if (state.phase === "dailyDoubleBuzz") {
+        const field = [...fieldPlayers(state)].sort(byScoreThenName);
+        return {
+          ...state,
+          ...clocksOff,
+          phase: "dailyDoubleWager",
+          buzzersOpen: false,
+          writtenField: field.map((player) => player.id),
+        };
+      }
+      if (action.type === "closeBuyIn") return state;
+
       if (state.phase !== "clue" || state.answeringPlayerId !== null)
         return state;
       // A buzz landing right on the horn still counts: if anyone is queued when
@@ -879,62 +1000,71 @@ export function reduce(state: GameState, action: Action): GameState {
       return {
         ...state,
         ...clueReset(),
+        ...writtenReset(),
         phase: "finalWager",
-        finalOrder: field.map((player) => player.id),
-        wagers: {},
-        finalResponses: {},
-        finalRevealCount: 0,
+        writtenField: field.map((player) => player.id),
       };
     }
 
-    case "revealFinalClue":
-      if (state.phase !== "finalWager") return state;
-      // Every finalist must have locked in a wager before the clue is shown.
-      if (
-        finalists(state).some((player) => state.wagers[player.id] === undefined)
-      )
-        return state;
+    /*
+     * From here on, Final Jeopardy! and a Daily Double are the same round and
+     * run on the same four actions. Only the phase names differ, and only
+     * because the surfaces need to know which one to title.
+     */
+    case "revealWrittenClue": {
+      const isFinal = state.phase === "finalWager";
+      if (!isFinal && state.phase !== "dailyDoubleWager") return state;
+      // Nobody sees the clue until every wager is in. That is what makes the
+      // wager a real bet rather than a reaction to the question.
+      if (!allSubmitted(state, state.wagers)) return state;
       // The clue and the think music start together, so the deadline is set
       // here rather than by the server's timer - every surface then counts down
       // against the same instant.
       return {
         ...state,
-        phase: "finalClue",
+        phase: isFinal ? "finalClue" : "dailyDoubleClue",
         finalDueAt: (action.at ?? 0) + FINAL_THINK_MS,
       };
+    }
 
-    case "submitFinalResponse": {
-      if (state.phase !== "finalClue") return state;
-      const player = findPlayer(state, action.playerId);
-      if (!player || !isFinalEligible(player)) return state;
+    case "submitWrittenResponse": {
+      if (state.phase !== "finalClue" && state.phase !== "dailyDoubleClue")
+        return state;
+      // Only the field writes. On a Daily Double that is whoever bought in; in
+      // Final it is whoever was in the black when the round was frozen.
+      if (!state.writtenField.includes(action.playerId)) return state;
       return {
         ...state,
-        finalResponses: {
-          ...state.finalResponses,
+        writtenResponses: {
+          ...state.writtenResponses,
           [action.playerId]: action.response,
         },
       };
     }
 
-    case "beginFinalReveal":
-      if (state.phase !== "finalClue") return state;
+    case "beginWrittenReveal": {
+      const isFinal = state.phase === "finalClue";
+      if (!isFinal && state.phase !== "dailyDoubleClue") return state;
       // The clock is done the moment the reveal starts, whatever it said.
       return {
         ...state,
-        phase: "finalReveal",
-        finalRevealCount: 0,
+        phase: isFinal ? "finalReveal" : "dailyDoubleReveal",
+        revealCount: 0,
         finalDueAt: null,
       };
+    }
 
-    case "judgeFinal": {
-      if (state.phase !== "finalReveal") return state;
-      const order = finalRevealOrder(state);
-      const player = order[state.finalRevealCount];
+    case "judgeWritten": {
+      if (state.phase !== "finalReveal" && state.phase !== "dailyDoubleReveal")
+        return state;
+      const order = revealOrder(state);
+      const player = order[state.revealCount];
+      // Past the end of the field: the correct response is on screen and there
+      // is nobody left to rule on. `finishWrittenReveal` is what leaves here.
       if (!player) return state;
 
       const wager = state.wagers[player.id] ?? 0;
       const delta = action.correct ? wager : -wager;
-      const revealed = state.finalRevealCount + 1;
 
       return {
         ...state,
@@ -942,8 +1072,51 @@ export function reduce(state: GameState, action: Action): GameState {
           ...p,
           score: p.score + delta,
         })),
-        finalRevealCount: revealed,
-        phase: revealed >= order.length ? "podium" : "finalReveal",
+        writtenRulings: { ...state.writtenRulings, [player.id]: action.correct },
+        // Deliberately allowed to run one past the last player. That final
+        // state - everyone ruled on, nobody spotlit - is the beat where the
+        // board puts up the correct response, and it is the whole reason the
+        // reveal no longer jumps straight to the podium.
+        revealCount: state.revealCount + 1,
+      };
+    }
+
+    case "finishWrittenReveal": {
+      const isFinal = state.phase === "finalReveal";
+      if (!isFinal && state.phase !== "dailyDoubleReveal") return state;
+      // Not until every response has been ruled on.
+      if (state.revealCount < revealOrder(state).length) return state;
+
+      if (isFinal) return { ...state, phase: "podium" };
+
+      /*
+       * A Daily Double rejoins the ordinary run of play.
+       *
+       * Control goes to somebody who got it right, preferring whoever picked
+       * the square - they found it, so a correct answer keeps their board. If
+       * the picker missed it, the board goes to the first correct player in
+       * reveal order, which is the lowest score of those who were right.
+       *
+       * Everyone who missed is marked locked out, which is not for this clue -
+       * it is over - but so that `backToBoard` sees a holder who got their own
+       * pick wrong and draws somebody new. That rule already exists and this
+       * round should not be an exception to it.
+       */
+      const field = revealOrder(state);
+      const correct = field.filter((p) => state.writtenRulings[p.id] === true);
+      const keeper =
+        correct.find((p) => p.id === state.controlPlayerId) ?? correct[0];
+      const missed = field
+        .filter((p) => state.writtenRulings[p.id] !== true)
+        .map((p) => p.id);
+
+      return {
+        ...state,
+        ...clocksOff,
+        phase: "clueResolved",
+        answerRevealed: true,
+        lockedOutPlayerIds: [...new Set([...state.lockedOutPlayerIds, ...missed])],
+        ...(keeper ? { controlPlayerId: keeper.id } : {}),
       };
     }
 

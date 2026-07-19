@@ -39,7 +39,7 @@ function view(
     answerDueAt: null,
     finalDueAt: null,
     buzzRace: [],
-    final: null,
+    written: null,
     me: me
       ? {
           id: "p1",
@@ -54,6 +54,7 @@ function view(
           hasControl: false,
           beatenBy: null,
           isFinalist: true,
+          inWrittenRound: false,
           awaitingFinalResponse: false,
           ...me,
         }

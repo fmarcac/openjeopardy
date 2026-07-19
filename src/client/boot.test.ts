@@ -243,14 +243,14 @@ describe.each([
       ["roundEnd", (s) => ({ ...s, phase: "roundEnd" })],
       [
         "finalWager",
-        (s) => ({ ...s, phase: "finalWager", finalOrder: ["p1"] }),
+        (s) => ({ ...s, phase: "finalWager", writtenField: ["p1"] }),
       ],
       [
         "finalClue",
         (s) => ({
           ...s,
           phase: "finalClue",
-          finalOrder: ["p1"],
+          writtenField: ["p1"],
           wagers: { p1: 500 },
         }),
       ],
@@ -259,9 +259,9 @@ describe.each([
         (s) => ({
           ...s,
           phase: "finalReveal",
-          finalOrder: ["p1"],
+          writtenField: ["p1"],
           wagers: { p1: 500 },
-          finalResponses: { p1: "What is Madagascar?" },
+          writtenResponses: { p1: "What is Madagascar?" },
         }),
       ],
       ["podium", (s) => ({ ...s, phase: "podium" })],

@@ -33,7 +33,7 @@ export type ClientMessage =
   /** Sent by the board on behalf of a player seated at its keyboard. */
   | { type: "keyboardBuzz"; playerId: string; pressedAt: number }
   | { type: "submitWager"; amount: number }
-  | { type: "submitFinalResponse"; response: string }
+  | { type: "submitWrittenResponse"; response: string }
   | { type: "setName"; name: string }
   // Host-only intents. The server rejects these from any other surface.
   | { type: "host"; action: HostAction };
@@ -55,6 +55,8 @@ export type HostAction =
   | { type: "startTestMode"; players?: number }
   | { type: "stopTestMode" }
   | { type: "openBuzzers" }
+  /** Stop taking buy-ins on a Daily Double and get on with the wagers. */
+  | { type: "closeBuyIn" }
   /** Cut the count-in short and go live now. */
   | { type: "openBuzzersNow" }
   | { type: "judge"; correct: boolean }
@@ -62,9 +64,11 @@ export type HostAction =
   | { type: "backToBoard" }
   | { type: "nextRound" }
   | { type: "startFinal" }
-  | { type: "revealFinalClue" }
-  | { type: "beginFinalReveal" }
-  | { type: "judgeFinal"; correct: boolean }
+  | { type: "revealWrittenClue" }
+  | { type: "beginWrittenReveal" }
+  | { type: "judgeWritten"; correct: boolean }
+  /** Leave the beat where the correct response is showing. */
+  | { type: "finishWrittenReveal" }
   | { type: "setWagerFor"; playerId: string; amount: number }
   | { type: "resetGame" };
 

@@ -125,7 +125,7 @@ function signature(view: ClientView, context: RenderContext): string {
     me.name,
     online,
     waitingMessage(view) ?? "",
-    view.final?.text ?? "",
+    view.written?.text ?? "",
   ].join("|");
 }
 

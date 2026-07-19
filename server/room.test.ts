@@ -196,14 +196,18 @@ describe("what each surface is allowed to see", () => {
     expect(board.view.clue?.answer).toBe("What is Paris?");
   });
 
-  it("hides the Daily Double clue from the player who has to wager on it", async () => {
+  it("hides the Daily Double clue from the players who have to wager on it", async () => {
     const { host, phone } = await setUpGame();
     host.send({ type: "host", action: { type: "pickClue", clueId: "r0c2q4" } });
+    await settle();
+    host.send({ type: "host", action: { type: "closeBuyIn" } });
     await settle();
 
     expect(host.view.phase).toBe("dailyDoubleWager");
     expect(phone.view.me?.wagerPrompt).toBeDefined();
     expect(phone.view.clue?.text).toBe("");
+    // The board is in the same room as the field, so it is held back too.
+    expect(phone.view.written?.text).toBeUndefined();
   });
 });
 
@@ -544,62 +548,132 @@ describe("test mode", () => {
     host.send({ type: "host", action: { type: "skipReveal" } });
     await settle();
 
-    // r0c2q4 is the demo's first-round Daily Double.
+    // r0c2q4 is the demo's first-round Daily Double, which opens for buy-ins.
     host.send({ type: "host", action: { type: "pickClue", clueId: "r0c2q4" } });
     await settle();
-    expect(host.view.phase).toBe("dailyDoubleWager");
+    expect(host.view.phase).toBe("dailyDoubleBuzz");
 
+    // Give the bots a moment to ring in, then take the field as it stands.
+    await settle(1_500);
+    host.send({ type: "host", action: { type: "closeBuyIn" } });
     await settle(2_500);
-    expect(host.view.phase).toBe("clue");
-    const wagered = host.view.players.find((player) => player.hasWagered);
-    expect(wagered, "no simulated wager arrived").toBeDefined();
+
+    expect(host.view.phase).toBe("dailyDoubleWager");
+    const wagered = host.view.players.filter((player) => player.hasWagered);
+    expect(wagered.length, "no simulated wager arrived").toBeGreaterThan(0);
+
+    // Everybody who bought in wagered, so the clue can go out.
+    host.send({ type: "host", action: { type: "revealWrittenClue" } });
+    await settle();
+    expect(host.view.phase).toBe("dailyDoubleClue");
   }, 15_000);
 });
 
-/**
- * The Daily Double answer clock.
- *
- * Nobody rings in on a Daily Double, so `resolveBuzz` - which is what starts
- * the answer clock on an ordinary clue - never runs. The clue used to arrive
- * with a clock reading 0.0s and the player had no idea how long they had.
- */
-describe("the Daily Double clock", () => {
-  it("is running by the time the clue appears", async () => {
+describe("a Daily Double, over the wire", () => {
+  /*
+   * The whole round, on real sockets: buy in, wager blind, write, reveal.
+   *
+   * Worth driving end to end rather than through the reducer alone, because the
+   * beats are split across the reducer, the room's timers and three different
+   * projections - and the thing that broke before was never the rule, it was a
+   * clock that never started or an answer that reached a screen too early.
+   */
+  it("runs from buy-in to the correct response", async () => {
     const { board, host, phone } = await setUpGame();
 
     // r0c2q4 is the demo's first-round Daily Double.
     host.send({ type: "host", action: { type: "pickClue", clueId: "r0c2q4" } });
     await settle();
-    expect(host.view.phase).toBe("dailyDoubleWager");
-    // No clock yet - the player has not seen the question.
-    expect(host.view.answerDueAt).toBeNull();
 
-    const before = Date.now();
+    // Uncovered, and open for anybody to buy into. Whoever picked is already in.
+    expect(host.view.phase).toBe("dailyDoubleBuzz");
+    expect(phone.view.me?.inWrittenRound).toBe(true);
+
+    host.send({ type: "host", action: { type: "closeBuyIn" } });
+    await settle();
+    expect(host.view.phase).toBe("dailyDoubleWager");
+    expect(phone.view.me?.wagerPrompt?.label).toBe("Daily Double");
+
     phone.send({ type: "submitWager", amount: 400 });
     await settle();
+    // Still nothing to answer: the clue is not out until every wager is in.
+    expect(host.view.phase).toBe("dailyDoubleWager");
 
-    expect(host.view.phase).toBe("clue");
-    const due = host.view.answerDueAt;
-    expect(due, "no answer clock was started").not.toBeNull();
-    // A full window, starting now rather than at zero.
-    expect(due! - before).toBeGreaterThan(20_000);
-    expect(due! - before).toBeLessThanOrEqual(26_000);
+    const before = Date.now();
+    host.send({ type: "host", action: { type: "revealWrittenClue" } });
+    await settle();
 
+    expect(host.view.phase).toBe("dailyDoubleClue");
+    // The phone gets the clue here - the player has to type against it, and
+    // looking up at a television for thirty seconds to read it is worse.
+    expect(phone.view.written?.text).toBeTruthy();
+    const due = host.view.finalDueAt;
+    expect(due, "no writing clock was started").not.toBeNull();
+    expect(due! - before).toBeGreaterThan(25_000);
     // Every surface counts down against the same instant.
-    expect(board.view.answerDueAt).toBe(due);
-    expect(phone.view.answerDueAt).toBe(due);
+    expect(board.view.finalDueAt).toBe(due);
+    expect(phone.view.finalDueAt).toBe(due);
+
+    phone.send({ type: "submitWrittenResponse", response: "What is Zagreb?" });
+    await settle();
+    expect(host.view.players[0]?.hasResponded).toBe(true);
+
+    host.send({ type: "host", action: { type: "beginWrittenReveal" } });
+    await settle();
+    expect(host.view.phase).toBe("dailyDoubleReveal");
+    // The room sees what was written before it is told what was right.
+    expect(board.view.written?.answer).toBeUndefined();
+    expect(
+      board.view.players.find((player) => player.name === "Priya")
+        ?.finalResponse,
+    ).toBe("What is Zagreb?");
+
+    host.send({
+      type: "host",
+      action: { type: "judgeWritten", correct: true },
+    });
+    await settle();
+
+    // Everyone ruled on: now, and only now, the correct response.
+    expect(board.view.written?.answerShown).toBe(true);
+    expect(board.view.written?.answer).toBeTruthy();
+    expect(host.view.players[0]?.score).toBe(400);
+
+    host.send({ type: "host", action: { type: "finishWrittenReveal" } });
+    await settle();
+    expect(host.view.phase).toBe("clueResolved");
+
+    host.send({ type: "host", action: { type: "backToBoard" } });
+    await settle();
+    expect(host.view.phase).toBe("board");
   });
 
-  it("puts whoever wagered on the hook, not whoever held the board", async () => {
+  it("never sends the answer to a phone, at any point in the round", async () => {
     const { host, phone } = await setUpGame();
     host.send({ type: "host", action: { type: "pickClue", clueId: "r0c2q4" } });
     await settle();
 
-    phone.send({ type: "submitWager", amount: 300 });
-    await settle();
+    const seen: string[] = [];
+    const record = () => seen.push(JSON.stringify(phone.view));
 
-    const me = host.view.players.find((player) => player.name === "Priya");
-    expect(me?.isAnswering).toBe(true);
-    expect(me?.wager).toBe(300);
+    for (const action of [
+      { type: "closeBuyIn" },
+      { type: "revealWrittenClue" },
+      { type: "beginWrittenReveal" },
+      { type: "judgeWritten", correct: false },
+      { type: "finishWrittenReveal" },
+    ] as const) {
+      record();
+      if (host.view.phase === "dailyDoubleWager")
+        phone.send({ type: "submitWager", amount: 100 });
+      await settle();
+      host.send({ type: "host", action });
+      await settle();
+    }
+    record();
+
+    const answer = host.view.written?.answer ?? host.view.clue?.answer;
+    expect(answer, "the host never had an answer to leak").toBeTruthy();
+    for (const payload of seen) expect(payload).not.toContain(answer);
   });
 });

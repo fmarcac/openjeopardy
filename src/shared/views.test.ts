@@ -133,12 +133,15 @@ function atClue(players: Player[] = [player("a", 0), player("b", 0)]) {
 }
 
 /** A state waiting on the Daily Double wager, clue chosen but not shown. */
+/** Uncovered, bought in, buy-in closed: the field owes its wagers. */
 function atDailyDoubleWager() {
   const game = buildGame({ dailyDoubleAt: "c0q3" });
-  return run(seated([player("a", 1000)], game), {
-    type: "pickClue",
-    clueId: "r0c0q3",
-  });
+  const state = seated([player("a", 1000)], game);
+  return run(
+    { ...state, controlPlayerId: "a" },
+    { type: "pickClue", clueId: "r0c0q3", at: 1_000 },
+    { type: "closeBuyIn" },
+  );
 }
 
 function atFinalWager(
@@ -153,7 +156,7 @@ function atFinalClue(): GameState {
     atFinalWager(),
     { type: "submitWager", playerId: "a", amount: 2000 },
     { type: "submitWager", playerId: "b", amount: 500 },
-    { type: "revealFinalClue" },
+    { type: "revealWrittenClue" },
   );
 }
 
@@ -258,13 +261,16 @@ describe("clue projection", () => {
     expect(view.clue?.answer).toBe("A0 answer 3");
   });
 
-  it("releases the clue to the board once the wager is in", () => {
-    const state = reduce(atDailyDoubleWager(), {
-      type: "submitWager",
-      playerId: "a",
-      amount: 500,
-    });
+  it("releases the clue to the board once every wager is in", () => {
+    const state = run(
+      atDailyDoubleWager(),
+      { type: "submitWager", playerId: "a", amount: 500 },
+      { type: "revealWrittenClue", at: 0 },
+    );
     expect(boardView(state).clue?.text).toBe("A0 clue 3");
+    // And the written view is what the board actually draws it from.
+    expect(boardView(state).written?.text).toBe("A0 clue 3");
+    expect(boardView(state).written?.kind).toBe("dailyDouble");
   });
 
   it("withholds media wherever it withholds the text", () => {
@@ -307,9 +313,9 @@ describe("clue projection", () => {
 describe("Final Jeopardy! projection", () => {
   it("is null outside the final phases", () => {
     const state = seated([player("a", 0)]);
-    expect(hostView(state).final).toBeNull();
-    expect(boardView(state).final).toBeNull();
-    expect(buzzView(state, "a").final).toBeNull();
+    expect(hostView(state).written).toBeNull();
+    expect(boardView(state).written).toBeNull();
+    expect(buzzView(state, "a").written).toBeNull();
   });
 
   it("withholds the clue from everyone but the host while wagers are open", () => {
@@ -319,16 +325,16 @@ describe("Final Jeopardy! projection", () => {
     expect(state.phase).toBe("finalWager");
 
     for (const view of [boardView(state), buzzView(state, "a")]) {
-      expect(view.final?.category).toBe("FINALE");
-      expect(view.final).not.toHaveProperty("text");
-      expect(view.final).not.toHaveProperty("answer");
-      expect(view.final).not.toHaveProperty("image");
-      expect(view.final).not.toHaveProperty("audio");
+      expect(view.written?.category).toBe("FINALE");
+      expect(view.written).not.toHaveProperty("text");
+      expect(view.written).not.toHaveProperty("answer");
+      expect(view.written).not.toHaveProperty("image");
+      expect(view.written).not.toHaveProperty("audio");
     }
 
     const host = hostView(state);
-    expect(host.final?.text).toBe("The final clue");
-    expect(host.final?.answer).toBe("The final answer");
+    expect(host.written?.text).toBe("The final clue");
+    expect(host.written?.answer).toBe("The final answer");
   });
 
   it("sends the clue to phones once it is on screen", () => {
@@ -336,48 +342,65 @@ describe("Final Jeopardy! projection", () => {
     // response there, and 30 seconds of looking up and down is 30 seconds lost.
     const state = atFinalClue();
     for (const view of [boardView(state), buzzView(state, "a")]) {
-      expect(view.final?.text).toBe("The final clue");
-      expect(view.final?.image).toBe("https://example.test/final.png");
-      expect(view.final?.audio).toBe("final.mp3");
+      expect(view.written?.text).toBe("The final clue");
+      expect(view.written?.image).toBe("https://example.test/final.png");
+      expect(view.written?.audio).toBe("final.mp3");
     }
   });
 
-  it("keeps the final answer from the board until the reveal begins", () => {
+  /*
+   * The correct response is the last thing the room sees, not the first.
+   *
+   * It used to go up the moment the reveal started, which made it public before
+   * a single card was turned and left the round as arithmetic. The board only
+   * earns it once every response has been ruled on.
+   */
+  it("keeps the final answer from the board until every response is ruled on", () => {
     const clue = atFinalClue();
-    expect(boardView(clue).final).not.toHaveProperty("answer");
-    expect(hostView(clue).final?.answer).toBe("The final answer");
+    expect(boardView(clue).written).not.toHaveProperty("answer");
+    expect(hostView(clue).written?.answer).toBe("The final answer");
 
-    const reveal = reduce(clue, { type: "beginFinalReveal" });
-    expect(boardView(reveal).final?.answer).toBe("The final answer");
+    let state = reduce(clue, { type: "beginWrittenReveal" });
+    expect(boardView(state).written).not.toHaveProperty("answer");
+
+    // First of two revealed: still not.
+    state = reduce(state, { type: "judgeWritten", correct: true });
+    expect(boardView(state).written).not.toHaveProperty("answer");
+    expect(boardView(state).written?.answerShown).toBe(false);
+
+    state = reduce(state, { type: "judgeWritten", correct: true });
+    expect(boardView(state).written?.answer).toBe("The final answer");
+    expect(boardView(state).written?.answerShown).toBe(true);
   });
 
   it("never sends the final answer to a phone, even at the podium", () => {
-    let state = reduce(atFinalClue(), { type: "beginFinalReveal" });
-    expect(buzzView(state, "a").final).not.toHaveProperty("answer");
+    let state = reduce(atFinalClue(), { type: "beginWrittenReveal" });
+    expect(buzzView(state, "a").written).not.toHaveProperty("answer");
 
     state = run(
       state,
-      { type: "judgeFinal", correct: true },
-      { type: "judgeFinal", correct: true },
+      { type: "judgeWritten", correct: true },
+      { type: "judgeWritten", correct: true },
+      { type: "finishWrittenReveal" },
     );
     expect(state.phase).toBe("podium");
-    expect(buzzView(state, "a").final).not.toHaveProperty("answer");
+    expect(buzzView(state, "a").written).not.toHaveProperty("answer");
   });
 
   it("reports the reveal order and who is in the spotlight", () => {
-    const state = reduce(atFinalClue(), { type: "beginFinalReveal" });
+    const state = reduce(atFinalClue(), { type: "beginWrittenReveal" });
     // Lowest score first, so the reveal builds rather than deflates.
-    expect(boardView(state).final?.revealOrder).toEqual(["b", "a"]);
-    expect(boardView(state).final?.spotlightPlayerId).toBe("b");
-    expect(boardView(state).final?.revealCount).toBe(0);
+    expect(boardView(state).written?.revealOrder).toEqual(["b", "a"]);
+    expect(boardView(state).written?.spotlightPlayerId).toBe("b");
+    expect(boardView(state).written?.revealCount).toBe(0);
 
-    const next = reduce(state, { type: "judgeFinal", correct: false });
-    expect(boardView(next).final?.spotlightPlayerId).toBe("a");
-    expect(boardView(next).final?.revealCount).toBe(1);
+    const next = reduce(state, { type: "judgeWritten", correct: false });
+    expect(boardView(next).written?.spotlightPlayerId).toBe("a");
+    expect(boardView(next).written?.revealCount).toBe(1);
   });
 
   it("has no spotlight outside the reveal", () => {
-    expect(boardView(atFinalClue()).final?.spotlightPlayerId).toBeNull();
+    expect(boardView(atFinalClue()).written?.spotlightPlayerId).toBeNull();
   });
 });
 
@@ -403,13 +426,13 @@ describe("the answer key", () => {
       finalWager,
       { type: "submitWager", playerId: "a", amount: 100 },
       { type: "submitWager", playerId: "b", amount: 100 },
-      { type: "revealFinalClue" },
+      { type: "revealWrittenClue" },
     );
-    const finalReveal = reduce(finalClue, { type: "beginFinalReveal" });
+    const finalReveal = reduce(finalClue, { type: "beginWrittenReveal" });
     const podium = run(
       finalReveal,
-      { type: "judgeFinal", correct: true },
-      { type: "judgeFinal", correct: true },
+      { type: "judgeWritten", correct: true },
+      { type: "judgeWritten", correct: true },
     );
 
     return [
@@ -588,7 +611,7 @@ describe("me", () => {
     });
   });
 
-  it("prompts only finalists for a Final Jeopardy! wager, and only once", () => {
+  it("prompts only fieldPlayers for a Final Jeopardy! wager, and only once", () => {
     const state = atFinalWager([player("a", 3000), player("b", -50)]);
     expect(buzzView(state, "a").me?.wagerPrompt).toEqual({
       min: 0,
@@ -613,7 +636,7 @@ describe("me", () => {
     expect(buzzView(state, "a").me?.awaitingFinalResponse).toBe(true);
 
     const answered = reduce(state, {
-      type: "submitFinalResponse",
+      type: "submitWrittenResponse",
       playerId: "a",
       response: "what is jeopardy",
     });
@@ -638,7 +661,7 @@ describe("me", () => {
 describe("players", () => {
   function withWagersAndResponses(): GameState {
     return run(atFinalClue(), {
-      type: "submitFinalResponse",
+      type: "submitWrittenResponse",
       playerId: "a",
       response: "who is Marie",
     });
@@ -1010,14 +1033,14 @@ describe("what the board may see during the Final reveal", () => {
         { id: "mid", name: "Mid", score: 600, connected: true, kind: "phone", colorIndex: 1 },
         { id: "top", name: "Top", score: 900, connected: true, kind: "phone", colorIndex: 2 },
       ],
-      finalOrder: ["low", "mid", "top"],
+      writtenField: ["low", "mid", "top"],
       wagers: { low: 200, mid: 300, top: 400 },
-      finalResponses: {
+      writtenResponses: {
         low: "Što je Madagaskar?",
         mid: "Što je Borneo?",
         top: "Što je Grenland?",
       },
-      finalRevealCount: revealCount,
+      revealCount: revealCount,
     };
   }
 

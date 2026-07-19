@@ -38,7 +38,7 @@ import {
 import type { GameEvent } from "../shared/protocol.js";
 import type { ClientView } from "../shared/views.js";
 import { renderClue, renderDailyDouble } from "./scenes/clue.js";
-import { renderFinal } from "./scenes/final.js";
+import { renderWritten } from "./scenes/final.js";
 import {
   renderGrid,
   renderOnTheClock,
@@ -147,10 +147,19 @@ function render(view: ClientView, context: RenderContext): Node {
     case "podium":
       frame.append(renderWinner(view), renderPodiums(view));
       break;
+    // The square being uncovered, with the buy-in open over the top of it.
+    case "dailyDoubleBuzz":
+      frame.append(shell(view), renderDailyDouble(view));
+      break;
+    // Every written round draws the same scene: Final Jeopardy!, and a Daily
+    // Double, which now runs the same four beats.
+    case "dailyDoubleWager":
+    case "dailyDoubleClue":
+    case "dailyDoubleReveal":
     case "finalWager":
     case "finalClue":
     case "finalReveal":
-      frame.append(shell(view), renderFinal(view, context));
+      frame.append(shell(view), renderWritten(view, context));
       break;
     case "roundEnd":
       frame.append(
@@ -160,9 +169,6 @@ function render(view: ClientView, context: RenderContext): Node {
       break;
     case "categoryReveal":
       frame.append(shell(view, { index: view.categoryRevealIndex }));
-      break;
-    case "dailyDoubleWager":
-      frame.append(shell(view), renderDailyDouble(view));
       break;
     case "clue":
     case "clueResolved":

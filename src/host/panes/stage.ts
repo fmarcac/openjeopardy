@@ -7,8 +7,8 @@
  */
 
 import { h } from "../../client/dom.js";
-import { renderClue, renderDailyDouble } from "./clue.js";
-import { renderFinal, renderPodium, renderRoundEnd } from "./final.js";
+import { renderClue } from "./clue.js";
+import { renderWritten, renderPodium, renderRoundEnd } from "./final.js";
 import { renderPickPrompt } from "./picker.js";
 import { renderSetup } from "./setup.js";
 import { renderOpening, renderShowcase } from "./showcase.js";
@@ -36,9 +36,6 @@ export function renderStage(
     case "board":
       pane.append(renderPickPrompt(cockpit));
       break;
-    case "dailyDoubleWager":
-      pane.append(renderDailyDouble(cockpit));
-      break;
     case "clue":
     case "clueResolved":
       pane.append(renderClue(cockpit));
@@ -46,10 +43,16 @@ export function renderStage(
     case "roundEnd":
       pane.append(renderRoundEnd(cockpit));
       break;
+    // One pane for every written round: Final Jeopardy!, and a Daily Double,
+    // which now runs the same four beats.
+    case "dailyDoubleBuzz":
+    case "dailyDoubleWager":
+    case "dailyDoubleClue":
+    case "dailyDoubleReveal":
     case "finalWager":
     case "finalClue":
     case "finalReveal":
-      pane.append(renderFinal(cockpit));
+      pane.append(renderWritten(cockpit));
       break;
     case "podium":
       pane.append(renderPodium(cockpit));

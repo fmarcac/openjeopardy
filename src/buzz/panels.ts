@@ -102,7 +102,7 @@ export function renderFinalResponse(
 
   const submit = () => {
     if (!input.value.trim()) return;
-    context.send({ type: "submitFinalResponse", response: input.value });
+    context.send({ type: "submitWrittenResponse", response: input.value });
   };
   submitOnEnter(input, submit);
 
@@ -120,9 +120,13 @@ export function renderFinalResponse(
   return h(
     "div",
     { class: "panel" },
-    h("div", { class: "panel__title", text: "Final Jeopardy!" }),
-    view.final?.text
-      ? h("div", { class: "panel__clue", text: view.final.text })
+    h("div", {
+      class: "panel__title",
+      text:
+        view.written?.kind === "dailyDouble" ? "Daily Double" : "Final Jeopardy!",
+    }),
+    view.written?.text
+      ? h("div", { class: "panel__clue", text: view.written.text })
       : null,
     seconds,
     meter,

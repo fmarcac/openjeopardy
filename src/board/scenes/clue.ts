@@ -195,8 +195,20 @@ export function renderClue(
   );
 }
 
+/**
+ * The square being uncovered, and the door being held open.
+ *
+ * The splash used to name one player and tell them to wager, because the show
+ * gives the Daily Double to whoever found it. It is a buy-in now: everybody can
+ * play, so the screen calls for the room rather than for one person, and shows
+ * the field filling up as thumbs land.
+ */
 export function renderDailyDouble(view: ClientView): HTMLElement {
-  const player = view.players.find((candidate) => candidate.isAnswering);
+  const inField = view.written?.revealOrder ?? [];
+  const names = view.players
+    .filter((player) => inField.includes(player.id))
+    .map((player) => player.name);
+
   return h(
     "div",
     { class: "daily-double" },
@@ -204,9 +216,10 @@ export function renderDailyDouble(view: ClientView): HTMLElement {
       "div",
       {},
       h("div", { class: "daily-double__title", text: "Daily Double" }),
+      h("div", { class: "daily-double__sub", text: "Buzz in to play" }),
       h("div", {
-        class: "daily-double__sub",
-        text: player ? `${player.name} - make your wager` : "Make your wager",
+        class: "daily-double__field",
+        text: names.length > 0 ? names.join("  ·  ") : "Nobody in yet",
       }),
     ),
   );
