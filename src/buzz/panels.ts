@@ -7,7 +7,7 @@ import { audio } from "../audio/cues.js";
 import { h } from "../client/dom.js";
 import { money, playerTint } from "../client/format.js";
 import type { RenderContext } from "../client/surface.js";
-import { FINAL_THINK_MS } from "../shared/protocol.js";
+import { writingWindowMs } from "../shared/protocol.js";
 import type { ClientView } from "../shared/views.js";
 
 /** Enter submits, on every input on this screen - a phone keyboard has no Tab. */
@@ -106,16 +106,20 @@ export function renderFinalResponse(
   };
   submitOnEnter(input, submit);
 
-  // The same thirty seconds the board is counting, in the hand that has to type
-  // the answer - a player looking down at a phone should not have to look back
-  // up to find out how long is left.
+  // The same clock the board is counting, in the hand that has to type the
+  // answer - a player looking down at a phone should not have to look back up
+  // to find out how long is left.
   const seconds = h("div", { class: "panel__clock", text: "" });
   const meter = h("div", { class: "panel__meter" });
-  context.countdown(view.finalDueAt, FINAL_THINK_MS, (left, progress) => {
-    seconds.textContent = left > 0 ? `${Math.ceil(left)}s` : "Time";
-    seconds.classList.toggle("panel__clock--urgent", left > 0 && left < 6);
-    meter.style.setProperty("--fill", String(progress));
-  });
+  context.countdown(
+    view.finalDueAt,
+    writingWindowMs(view.phase),
+    (left, progress) => {
+      seconds.textContent = left > 0 ? `${Math.ceil(left)}s` : "Time";
+      seconds.classList.toggle("panel__clock--urgent", left > 0 && left < 6);
+      meter.style.setProperty("--fill", String(progress));
+    },
+  );
 
   return h(
     "div",

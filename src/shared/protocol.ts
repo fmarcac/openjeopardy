@@ -120,6 +120,7 @@ export {
   BUZZ_GRACE_MS,
   BUZZ_WINDOW_MS,
   FINAL_THINK_MS,
+  writingWindowMs,
 } from "./rules.js";
 
 export type { EarlyPressTally } from "./rules.js";

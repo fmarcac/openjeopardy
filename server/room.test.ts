@@ -585,9 +585,16 @@ describe("a Daily Double, over the wire", () => {
     host.send({ type: "host", action: { type: "pickClue", clueId: "r0c2q4" } });
     await settle();
 
-    // Uncovered, and open for anybody to buy into. Whoever picked is already in.
+    // Uncovered, and counting the room in before the buy-in opens. Whoever
+    // picked the square is already in without pressing anything.
     expect(host.view.phase).toBe("dailyDoubleBuzz");
+    expect(host.view.buzzArming).toBe(true);
     expect(phone.view.me?.inWrittenRound).toBe(true);
+
+    // Skip the three-count rather than sleeping through it.
+    host.send({ type: "host", action: { type: "openBuzzersNow" } });
+    await settle();
+    expect(host.view.buzzersOpen).toBe(true);
 
     host.send({ type: "host", action: { type: "closeBuyIn" } });
     await settle();
@@ -609,7 +616,9 @@ describe("a Daily Double, over the wire", () => {
     expect(phone.view.written?.text).toBeTruthy();
     const due = host.view.finalDueAt;
     expect(due, "no writing clock was started").not.toBeNull();
-    expect(due! - before).toBeGreaterThan(25_000);
+    // The window any other clue gets, not Final's thirty seconds.
+    expect(due! - before).toBeGreaterThan(20_000);
+    expect(due! - before).toBeLessThanOrEqual(26_000);
     // Every surface counts down against the same instant.
     expect(board.view.finalDueAt).toBe(due);
     expect(phone.view.finalDueAt).toBe(due);

@@ -74,10 +74,10 @@ function press(view: ClientView, context: RenderContext, redraw: () => void) {
     const now = context.serverNow();
 
     if (!view.me?.canBuzz) {
-      // A press during the count-in is what the handicap prices. Anywhere else
-      // - a clue on screen the host has not called yet - the button is inert
-      // and costs nothing, so it is not worth a packet either.
-      if (view.buzzArming) {
+      // A press during a *race's* count-in is what the handicap prices. A
+      // Daily Double's buy-in counts nobody down to a winner, so pressing
+      // through its count-in costs nothing and is not worth a packet.
+      if (view.buzzArming && view.phase === "clue") {
         const before = earlyPresses.penaltyMs;
         earlyPresses = applyEarlyPress(earlyPresses, now);
         context.send({ type: "earlyBuzz" });

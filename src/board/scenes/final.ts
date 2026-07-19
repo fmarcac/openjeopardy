@@ -3,7 +3,7 @@
 import { h } from "../../client/dom.js";
 import { playerTint } from "../../client/format.js";
 import type { RenderContext } from "../../client/surface.js";
-import { FINAL_THINK_MS } from "../../shared/protocol.js";
+import { writingWindowMs } from "../../shared/protocol.js";
 import type { ClientView } from "../../shared/views.js";
 
 /** `Priya - wagering` / `Priya - in`, the room's "who are we waiting on" strip. */
@@ -52,11 +52,17 @@ function renderFinalClock(
     h("div", { class: "countdown__bar" }, fill),
   );
 
-  context.countdown(view.finalDueAt, FINAL_THINK_MS, (left, progress) => {
-    value.textContent = left > 0 ? `${left.toFixed(1)}s` : "Vrijeme je!";
-    value.classList.toggle("countdown__value--urgent", left > 0 && left < 6);
-    fill.style.setProperty("--fill", String(progress));
-  });
+  // The bar drains against the window this round actually got: Final writes for
+  // thirty seconds, a Daily Double for the twenty-five any clue gets.
+  context.countdown(
+    view.finalDueAt,
+    writingWindowMs(view.phase),
+    (left, progress) => {
+      value.textContent = left > 0 ? `${left.toFixed(1)}s` : "Vrijeme je!";
+      value.classList.toggle("countdown__value--urgent", left > 0 && left < 6);
+      fill.style.setProperty("--fill", String(progress));
+    },
+  );
 
   return clock;
 }

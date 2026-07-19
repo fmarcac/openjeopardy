@@ -113,8 +113,20 @@ export function applyEarlyPress(
   };
 }
 
-/** How long a written round gets to write - Final Jeopardy!, or a Daily Double. */
+/** The Final Jeopardy! think cue, and the thirty seconds it runs for. */
 export const FINAL_THINK_MS = 30_000;
+
+/**
+ * How long a written round gets to write.
+ *
+ * Final gets its full thirty seconds - the think music is the clock, and the
+ * round is the end of the night. A Daily Double is a clue in the middle of a
+ * board, so it gets the same window any other clue gets: thirty seconds of
+ * silence mid-round lands very differently from thirty seconds at the end.
+ */
+export function writingWindowMs(phase: Phase): number {
+  return phase === "dailyDoubleClue" ? ANSWER_WINDOW_MS : FINAL_THINK_MS;
+}
 
 export type Phase =
   | "lobby"
@@ -651,10 +663,18 @@ export function reduce(state: GameState, action: Action): GameState {
           ...writtenReset(),
           phase: "dailyDoubleBuzz",
           activeClueId: clue.id,
-          // Not a race, so no count-in and no grace window: the buzzers are
-          // simply open, and the only question each player answers is "in?".
-          buzzersOpen: true,
-          buzzClosesAt: (action.at ?? 0) + BUZZ_WINDOW_MS,
+          /*
+           * The same three-count every other clue gets.
+           *
+           * Not because the buy-in is a race - it is not, and there is still no
+           * grace window and no winner - but because a player looking at their
+           * drink should not miss the one chance to be in it. The count-in is
+           * how the room is told to decide *now*, and the ten seconds after it
+           * are the same ten seconds a buzz window always is.
+           */
+          buzzArming: true,
+          buzzersOpen: false,
+          buzzOpensAt: (action.at ?? 0) + BUZZ_ARM_MS,
           writtenField: picker ? [picker] : [],
         };
       }
@@ -724,7 +744,11 @@ export function reduce(state: GameState, action: Action): GameState {
     }
 
     case "openBuzzersNow": {
-      if (state.phase !== "clue" || !state.buzzArming) return state;
+      // Both kinds of count-in end here: a clue's race, and a Daily Double's
+      // buy-in. They differ in what a press *means*, not in how they open.
+      if (state.phase !== "clue" && state.phase !== "dailyDoubleBuzz")
+        return state;
+      if (!state.buzzArming) return state;
       return {
         ...state,
         buzzArming: false,
@@ -1020,10 +1044,11 @@ export function reduce(state: GameState, action: Action): GameState {
       // The clue and the think music start together, so the deadline is set
       // here rather than by the server's timer - every surface then counts down
       // against the same instant.
+      const phase = isFinal ? "finalClue" : ("dailyDoubleClue" as const);
       return {
         ...state,
-        phase: isFinal ? "finalClue" : "dailyDoubleClue",
-        finalDueAt: (action.at ?? 0) + FINAL_THINK_MS,
+        phase,
+        finalDueAt: (action.at ?? 0) + writingWindowMs(phase),
       };
     }
 

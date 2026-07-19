@@ -36,7 +36,6 @@ import {
   BUZZ_ARM_MS,
   BUZZ_GRACE_MS,
   BUZZ_WINDOW_MS,
-  FINAL_THINK_MS,
   type ClientMessage,
   type GameEvent,
   type ServerMessage,
@@ -569,6 +568,10 @@ export class Room {
    */
   private registerEarlyPress(playerId: string): void {
     if (!this.state.buzzArming) return;
+    // The handicap prices jumping the gun on a *race*. A Daily Double's buy-in
+    // has no winner, so hammering it gains nothing - and charging for it could
+    // push somebody past the window and out of a clue they meant to play.
+    if (this.state.phase !== "clue") return;
     this.earlyPresses.set(
       playerId,
       applyEarlyPress(
@@ -693,11 +696,15 @@ export class Room {
       if (after.phase === "roundEnd") this.broadcastEvent({ kind: "roundEnd" });
       if (after.phase === "podium") this.broadcastEvent({ kind: "gameOver" });
 
-      // Both written rounds get the think music and the sting that ends it.
+      // Both written rounds get the think music and the sting that ends it -
+      // off the deadline the reducer set, since Final writes for longer than a
+      // Daily Double does.
       if (after.phase === "finalClue" || after.phase === "dailyDoubleClue") {
         this.broadcastEvent({ kind: "finalThink" });
-        this.setTimer("finalThink", FINAL_THINK_MS, () =>
-          this.broadcastEvent({ kind: "timeUp" }),
+        this.setTimer(
+          "finalThink",
+          Math.max(0, (after.finalDueAt ?? Date.now()) - Date.now()),
+          () => this.broadcastEvent({ kind: "timeUp" }),
         );
       }
 

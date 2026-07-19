@@ -252,6 +252,8 @@ describe("wagering", () => {
     const [first, second] = room.state.players.map((player) => player.id);
     room.set({ controlPlayerId: first });
     room.drive(simulation, { type: "pickClue", clueId: "r0c2q4", at: 1_000 });
+    // Uncovering arms the buy-in; the count-in runs before anybody can ring in.
+    room.drive(simulation, { type: "openBuzzersNow", at: 3_000 });
     room.drive(simulation, {
       type: "buzz",
       playerId: second!,

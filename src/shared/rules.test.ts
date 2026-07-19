@@ -372,19 +372,27 @@ describe("arming the buzzers", () => {
   });
 
   /**
-   * A Daily Double opens its buzzers as a buy-in, with no count-in: there is no
-   * race to start fairly, only a door to hold open. The host calling for
-   * buzzers on top of that must not start one either.
+   * A Daily Double arms the moment it is uncovered, without the host calling
+   * for buzzers - the buy-in is part of uncovering the square. It is still not
+   * a race: the count-in exists so nobody misses their one chance to be in.
    */
-  it("never arms on a Daily Double", () => {
+  it("arms its own buy-in the moment it is uncovered", () => {
     const game = buildGame({ dailyDoubleAt: "c0q3" });
     let state = seated([player("a", 500)], game);
-    state = run(
-      state,
-      { type: "pickClue", clueId: "r0c0q3", at: 1_000 },
-      { type: "openBuzzers" },
-    );
-    expect(state.buzzArming).toBe(false);
+    state = run(state, { type: "pickClue", clueId: "r0c0q3", at: 1_000 });
+
+    expect(state.phase).toBe("dailyDoubleBuzz");
+    expect(state.buzzArming).toBe(true);
+    expect(state.buzzersOpen).toBe(false);
+    expect(state.buzzOpensAt).toBe(1_000 + BUZZ_ARM_MS);
+
+    // And the host calling for buzzers on top of that changes nothing.
+    state = run(state, { type: "openBuzzers", at: 2_000 });
+    expect(state.buzzOpensAt).toBe(1_000 + BUZZ_ARM_MS);
+
+    state = run(state, { type: "openBuzzersNow", at: 3_000 });
+    expect(state.buzzersOpen).toBe(true);
+    expect(state.buzzClosesAt).toBe(3_000 + BUZZ_WINDOW_MS);
   });
 });
 
@@ -491,7 +499,13 @@ describe("Daily Double", () => {
   ): GameState {
     let state = seated(players, game);
     state = { ...state, controlPlayerId: picker };
-    state = run(state, { type: "pickClue", clueId: "r0c0q3", at: 1_000 });
+    state = run(
+      state,
+      { type: "pickClue", clueId: "r0c0q3", at: 1_000 },
+      // Uncovering arms the buy-in; the count-in has to run before anybody can
+      // actually ring in, exactly as it does on an ordinary clue.
+      { type: "openBuzzersNow", at: 1_000 + BUZZ_ARM_MS },
+    );
     for (const id of extra)
       state = run(state, { type: "buzz", playerId: id, offsetMs: 200 });
     return state;
@@ -591,7 +605,7 @@ describe("Daily Double", () => {
       { type: "revealWrittenClue", at: 5_000 },
     );
     expect(state.phase).toBe("dailyDoubleClue");
-    expect(state.finalDueAt).toBe(5_000 + FINAL_THINK_MS);
+    expect(state.finalDueAt).toBe(5_000 + ANSWER_WINDOW_MS);
   });
 
   /** The full round, which is the thing worth pinning down. */
@@ -677,11 +691,26 @@ describe("Daily Double", () => {
     expect(state.controlPlayerId).toBe("b");
   });
 
-  it("never runs the count-in - a buy-in is not a race", () => {
-    const state = uncover([player("a", 2000)], "a");
-    expect(state.buzzArming).toBe(false);
-    // And `resolveBuzz` has nothing to resolve: buy-ins never queue.
+  it("keeps the count-in but not the race", () => {
+    const state = uncover([player("a", 2000), player("b", 500)], "a", ["b"]);
+    // Everybody got the same announced moment to decide...
+    expect(state.buzzersOpen).toBe(true);
+    // ...but there is nothing to arbitrate: buy-ins never queue, so
+    // `resolveBuzz` has no winner to pick and never runs.
     expect(state.buzzQueue).toEqual([]);
+    expect(reduce(state, { type: "resolveBuzz" })).toBe(state);
+  });
+
+  it("writes for the same window any other clue answers in", () => {
+    let state = uncover([player("a", 1000)], "a");
+    state = run(
+      state,
+      { type: "closeBuyIn" },
+      { type: "submitWager", playerId: "a", amount: 100 },
+      { type: "revealWrittenClue", at: 9_000 },
+    );
+    // Not Final's thirty: thirty seconds of silence mid-round lands wrong.
+    expect(state.finalDueAt).toBe(9_000 + ANSWER_WINDOW_MS);
   });
 });
 
