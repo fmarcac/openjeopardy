@@ -39,7 +39,9 @@
 
 .column {
   display: grid;
-  grid-template-rows: 1.15fr repeat(var(--rows), 1fr);
+  /* The header carries more text than a clue tile carries number, and now at a
+     size that can need three lines, so it gets a little more of the column. */
+  grid-template-rows: 1.35fr repeat(var(--rows), 1fr);
   gap: var(--gap);
   min-height: 0;
 }
@@ -73,6 +75,10 @@
   color: var(--parchment);
   text-shadow: var(--shadow-hard-white);
   text-wrap: balance;
+  /* A single word longer than the column would otherwise be clipped by the
+     tile's `overflow: hidden` rather than wrapping. */
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 .tile__value {

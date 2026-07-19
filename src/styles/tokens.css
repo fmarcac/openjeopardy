@@ -86,7 +86,19 @@
   --font-hand: "Caveat", "Segoe Script", cursive;
 
   /* Board type is set in viewport units - it's read from a sofa, not a desk. */
-  --size-category: clamp(0.9rem, 1.35vw, 1.6rem);
+  /*
+   * Category names, read from a sofa.
+   *
+   * These were capped at 1.6rem - about 26px on a 1080p screen, against 80px
+   * for the dollar values under them - which made the one piece of text telling
+   * you what the column is about the smallest thing on the board.
+   *
+   * The ceiling is set from the longest names the bank actually holds: of 996
+   * categories only 19 run past 24 characters, and the longest is 30. At this
+   * size a 30-character name takes three lines in a sixth of a 1080p screen,
+   * which the header row has room for.
+   */
+  --size-category: clamp(1.1rem, 2.2vw, 2.6rem);
   --size-value: clamp(1.8rem, 4.2vw, 5rem);
   --size-clue: clamp(1.5rem, 3.4vw, 4rem);
   --size-title: clamp(2.5rem, 7vw, 9rem);
