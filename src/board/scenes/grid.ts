@@ -15,10 +15,7 @@ export interface Showcase {
   readonly index: number;
 }
 
-export function renderGrid(
-  view: ClientView,
-  showcase?: Showcase,
-): HTMLElement {
+export function renderGrid(view: ClientView, showcase?: Showcase): HTMLElement {
   const board = view.board;
   if (!board) return h("div");
 

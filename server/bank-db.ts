@@ -188,14 +188,12 @@ export class BankDatabase {
 
     return {
       version: 1,
-      categories: categories.map(
-        (row): BankCategory => ({
-          id: row.id,
-          name: row.name,
-          tags: parseTags(row.tags),
-          clues: byCategory.get(row.id) ?? [],
-        }),
-      ),
+      categories: categories.map((row): BankCategory => ({
+        id: row.id,
+        name: row.name,
+        tags: parseTags(row.tags),
+        clues: byCategory.get(row.id) ?? [],
+      })),
     };
   }
 
@@ -237,7 +235,12 @@ export class BankDatabase {
     }));
   }
 
-  counts(): { categories: number; clues: number; verified: number; spent: number } {
+  counts(): {
+    categories: number;
+    clues: number;
+    verified: number;
+    spent: number;
+  } {
     const one = (sql: string) =>
       (this.db.prepare(sql).get() as { n: number } | undefined)?.n ?? 0;
     return {
@@ -265,7 +268,11 @@ export class BankDatabase {
 
   // --- Writing --------------------------------------------------------------
 
-  upsertCategory(category: { id: string; name: string; tags?: string[] }): void {
+  upsertCategory(category: {
+    id: string;
+    name: string;
+    tags?: string[];
+  }): void {
     this.db
       .prepare(
         `INSERT INTO categories (id, name, tags) VALUES (?, ?, ?)
@@ -322,7 +329,9 @@ export class BankDatabase {
   }
 
   /** Categories left with too few clues to ever be dealt. */
-  starvedCategories(minimum = 5): { id: string; name: string; clues: number }[] {
+  starvedCategories(
+    minimum = 5,
+  ): { id: string; name: string; clues: number }[] {
     return this.db
       .prepare(
         `SELECT cat.id, cat.name, COUNT(c.id) AS clues

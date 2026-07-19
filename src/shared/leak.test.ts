@@ -57,8 +57,10 @@ describe("a clue that names its own answer", () => {
     // `Što je` is packaging, not part of what the player has to produce, so a
     // clue containing `Tokio` leaks whether the answer is stored bare or not.
     for (const answer of ["Tokio", "Što je Tokio?", "Koji je grad Tokio?"])
-      expect(detectLeak("Tokio je glavni grad Japana.", answer), answer)
-        .not.toBeNull();
+      expect(
+        detectLeak("Tokio je glavni grad Japana.", answer),
+        answer,
+      ).not.toBeNull();
   });
 
   it("sees through case and diacritics", () => {
@@ -77,7 +79,10 @@ describe("a clue that names its own answer", () => {
    */
   it("does not fire on the answer appearing inside a longer word", () => {
     expect(
-      detectLeak("Ovo razdoblje ratovanja trajalo je od 1939. do 1945.", "Što je rat?"),
+      detectLeak(
+        "Ovo razdoblje ratovanja trajalo je od 1939. do 1945.",
+        "Što je rat?",
+      ),
     ).toBeNull();
   });
 
@@ -150,7 +155,10 @@ describe("a clue that keeps its answer to itself", () => {
   it("reports nothing", () => {
     expect(detectLeak("Glavni grad Japana.", "Što je Tokio?")).toBeNull();
     expect(
-      detectLeak("Izumitelj izmjenične struje, rođen u Smiljanu.", "Tko je Nikola Tesla?"),
+      detectLeak(
+        "Izumitelj izmjenične struje, rođen u Smiljanu.",
+        "Tko je Nikola Tesla?",
+      ),
     ).toBeNull();
   });
 
@@ -220,7 +228,11 @@ describe("words that classify rather than identify", () => {
    */
   it("does not weigh the word down when the corpus does not support it", () => {
     const lonely = [
-      candidate("r0", "Rijeka koja izvire u Schwarzwaldu.", "Koja je rijeka Dunav?"),
+      candidate(
+        "r0",
+        "Rijeka koja izvire u Schwarzwaldu.",
+        "Koja je rijeka Dunav?",
+      ),
       candidate("g0", "Glavni grad Japana.", "Što je Tokio?"),
     ];
     const finding = findLeaks(lonely).find((f) => f.clueId === "r0");
@@ -240,10 +252,18 @@ describe("coverage", () => {
   it("counts a short distinctive word toward what the player still owes", () => {
     const frequencies = answerFrequencies([
       candidate("a", "Rijeka koja teče kroz Egipat.", "Koja je rijeka Nil?"),
-      candidate("b", "Rijeka koja protječe kroz Zagreb.", "Koja je rijeka Sava?"),
+      candidate(
+        "b",
+        "Rijeka koja protječe kroz Zagreb.",
+        "Koja je rijeka Sava?",
+      ),
     ]);
     const leak = found(
-      detectLeak("Rijeka koja teče kroz Egipat.", "Koja je rijeka Nil?", frequencies),
+      detectLeak(
+        "Rijeka koja teče kroz Egipat.",
+        "Koja je rijeka Nil?",
+        frequencies,
+      ),
     );
 
     // `rijeka` is handed over, `Nil` is not - so this is a hint, not the answer.
@@ -256,7 +276,10 @@ describe("coverage", () => {
     // Contrast with the scrambled-full-answer case above: `otok` is given,
     // `Dugi` is not, so half the answer is still the player's to produce.
     const leak = found(
-      detectLeak("Otok u Dalmaciji poznat po dugoj obali.", "Što je Dugi otok?"),
+      detectLeak(
+        "Otok u Dalmaciji poznat po dugoj obali.",
+        "Što je Dugi otok?",
+      ),
     );
     expect(leak.severity).toBe("hints");
     expect(leak.coverage).toBeLessThan(1);
@@ -264,7 +287,10 @@ describe("coverage", () => {
 
   it("reports which answer words turned up, folded", () => {
     const leak = found(
-      detectLeak("Otok u Dalmaciji poznat po dugoj obali.", "Što je Dugi otok?"),
+      detectLeak(
+        "Otok u Dalmaciji poznat po dugoj obali.",
+        "Što je Dugi otok?",
+      ),
     );
     expect(leak.words).toEqual(["otok"]);
   });
@@ -308,13 +334,13 @@ describe("how much a clue may give away, by value", () => {
       coverage,
     });
     // 0.7 sits under the level-1 ceiling and over every other one.
-    expect(LEVELS.map((level) => isLeakDisqualifying(hint(0.7), level))).toEqual(
-      [false, true, true, true, true],
-    );
+    expect(
+      LEVELS.map((level) => isLeakDisqualifying(hint(0.7), level)),
+    ).toEqual([false, true, true, true, true]);
     // A faint hint passes everywhere.
-    expect(LEVELS.map((level) => isLeakDisqualifying(hint(0.1), level))).toEqual(
-      [false, false, false, false, false],
-    );
+    expect(
+      LEVELS.map((level) => isLeakDisqualifying(hint(0.1), level)),
+    ).toEqual([false, false, false, false, false]);
   });
 
   it("falls back to the strictest ceiling for a level it does not know", () => {

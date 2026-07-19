@@ -15,7 +15,10 @@
 import { writeFileSync } from "node:fs";
 
 import { BankDatabase } from "../server/bank-db.js";
-import { findDuplicates, type DuplicateCandidate } from "../src/shared/duplicates.js";
+import {
+  findDuplicates,
+  type DuplicateCandidate,
+} from "../src/shared/duplicates.js";
 import { findLeaks } from "../src/shared/leak.js";
 
 const argv = process.argv.slice(2);
@@ -72,7 +75,8 @@ for (const duplicate of duplicates.slice(0, 15)) {
       `\n    drop  ${duplicate.drop.answer}  ::  ${duplicate.drop.clue}`,
   );
 }
-if (duplicates.length > 15) console.log(`\n  … and ${duplicates.length - 15} more`);
+if (duplicates.length > 15)
+  console.log(`\n  … and ${duplicates.length - 15} more`);
 
 // --- Leaks ------------------------------------------------------------------
 

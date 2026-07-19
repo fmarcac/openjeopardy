@@ -77,8 +77,10 @@ function renderRow(player: PlayerView, act: Cockpit["act"]): HTMLElement {
 
   for (const delta of [-100, 100] as const) {
     nudges.append(
-      nudge(delta > 0 ? "+" : "−", `${delta > 0 ? "Add" : "Subtract"} 100`, () =>
-        act({ type: "adjustScore", playerId: player.id, delta }),
+      nudge(
+        delta > 0 ? "+" : "−",
+        `${delta > 0 ? "Add" : "Subtract"} 100`,
+        () => act({ type: "adjustScore", playerId: player.id, delta }),
       ),
     );
   }

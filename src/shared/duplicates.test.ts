@@ -36,10 +36,12 @@ const summarise = (duplicates: readonly Duplicate[]) =>
  * ~0.86 - above the 0.8 default, below 1, so this exercises the near pass
  * rather than an exact key.
  */
-const REWORDED_A = "Ova rijeka izvire u njemačkom Schwarzwaldu i utječe u Crno more.";
+const REWORDED_A =
+  "Ova rijeka izvire u njemačkom Schwarzwaldu i utječe u Crno more.";
 const REWORDED_B = "Rijeka koja izvire u Schwarzwaldu i utječe u Crno more.";
 /** Unrelated to both of the above, so the near pass must leave it alone. */
-const UNRELATED = "Ova rijeka protječe kroz Zagreb i Beograd prije ušća u Dunav.";
+const UNRELATED =
+  "Ova rijeka protječe kroz Zagreb i Beograd prije ušća u Dunav.";
 
 // --- Kinds ------------------------------------------------------------------
 
@@ -133,8 +135,14 @@ describe("kinds of duplicate", () => {
     expect(
       findDuplicates([
         clue("a", { clue: "Glavni grad Japana.", answer: "Što je Tokio?" }),
-        clue("b", { clue: "Najdulja rijeka Afrike.", answer: "Koja je rijeka Nil?" }),
-        clue("c", { clue: "Izumitelj izmjenične struje.", answer: "Tko je Nikola Tesla?" }),
+        clue("b", {
+          clue: "Najdulja rijeka Afrike.",
+          answer: "Koja je rijeka Nil?",
+        }),
+        clue("c", {
+          clue: "Izumitelj izmjenične struje.",
+          answer: "Tko je Nikola Tesla?",
+        }),
       ]),
     ).toEqual([]);
   });
@@ -239,7 +247,11 @@ describe("choosing which duplicate to keep", () => {
   /** `verified: false` is unverified, not a third state. */
   it("treats an explicit false the same as an absent flag", () => {
     const duplicates = findDuplicates([
-      clue("a", { clue: "Isti trag.", answer: "Što je Tokio?", verified: false }),
+      clue("a", {
+        clue: "Isti trag.",
+        answer: "Što je Tokio?",
+        verified: false,
+      }),
       clue("b", { clue: "Isti trag.", answer: "Što je Tokio?" }),
     ]);
     // Equal on verification and on clue length, so the id breaks the tie.

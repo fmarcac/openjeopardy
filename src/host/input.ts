@@ -65,9 +65,6 @@ export const BINDINGS = {
 export function hint(...bindings: readonly Binding[]): string {
   const device = lastInput();
   return bindings
-    .map(
-      (binding) =>
-        `<kbd>${binding[device]}</kbd> ${binding.label}`,
-    )
+    .map((binding) => `<kbd>${binding[device]}</kbd> ${binding.label}`)
     .join(" · ");
 }

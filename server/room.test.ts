@@ -240,7 +240,9 @@ describe("who may pick a clue", () => {
     // And the board is on the phone to pick from - names and values, never a
     // clue or an answer.
     expect(phone.view.board?.categories.length).toBeGreaterThan(0);
-    expect(phone.view.board?.categories[0]?.tiles[0]).not.toHaveProperty("clue");
+    expect(phone.view.board?.categories[0]?.tiles[0]).not.toHaveProperty(
+      "clue",
+    );
 
     phone.send({ type: "pickClue", clueId: "r0c0q1" });
     await settle();
@@ -257,7 +259,11 @@ describe("who may pick a clue", () => {
 
     host.send({
       type: "host",
-      action: { type: "renamePlayer", playerId: phone.playerId!, name: "Priya" },
+      action: {
+        type: "renamePlayer",
+        playerId: phone.playerId!,
+        name: "Priya",
+      },
     });
     await settle();
     expect(host.view.phase).toBe("board");

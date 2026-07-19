@@ -18,11 +18,11 @@ what you do not want happening to a television in the middle of Double
 Jeopardy!. The built server has no watcher and no build tooling in it; nothing
 restarts on its own, and Ctrl-C stops it cleanly.
 
-| Where | What it is |
-| --- | --- |
-| `/` | The board. Full screen, no scrolling, meant to be read from a sofa. |
+| Where   | What it is                                                           |
+| ------- | -------------------------------------------------------------------- |
+| `/`     | The board. Full screen, no scrolling, meant to be read from a sofa.  |
 | `/host` | The cockpit: answers, judging, scores, and the Daily Doubles marked. |
-| `/buzz` | A player's buzzer. Join by QR or by typing the address. |
+| `/buzz` | A player's buzzer. Join by QR or by typing the address.              |
 
 Everything runs on one port, so a phone only ever needs one URL. Players have to
 be on the same network as the host machine.
@@ -83,7 +83,7 @@ missed do the buzzers reopen, with the same count-in, to the players who never
 rang in. Nobody answers the same clue twice.
 
 **Keeping the board.** Answering correctly wins you the pick, as on the show.
-Getting *your own pick* wrong loses it: the next pick goes to another player,
+Getting _your own pick_ wrong loses it: the next pick goes to another player,
 drawn at random. Without that, one player on a cold streak can hold the board
 for a whole column while everybody else watches.
 
@@ -98,8 +98,8 @@ Two details are deliberately not the show's:
   penalising a player because the host was mid-sentence is worse than a slightly
   generous clock.
 - **The buzz winner is decided ~150ms after the first buzz lands**, not on first
-  packet. Every device syncs its clock against the server and reports *when the
-  button was pressed*, so the player with the strongest wifi doesn't win the
+  packet. Every device syncs its clock against the server and reports _when the
+  button was pressed_, so the player with the strongest wifi doesn't win the
   ties. The host screen shows the margin (`+0.31s`).
 
 ## The question bank
@@ -107,7 +107,7 @@ Two details are deliberately not the show's:
 Rather than writing a game every time, the host screen has **Generate a quiz**,
 which deals a fresh board out of `questions/bank.json`.
 
-The rule the bank enforces is: **a question never comes up twice.** A *category*
+The rule the bank enforces is: **a question never comes up twice.** A _category_
 may well come back - a good category deserves a second outing - but when it does,
 it brings five questions your group has not seen. `questions/ledger.json` records
 what has been played, and it is only written once a game actually starts, so the
@@ -213,8 +213,8 @@ The interesting logic is deliberately separated from the plumbing:
   receive clue text or answers; the board gets the answer only once it's
   revealed. There's a test that greps everything a player's device was ever sent
   for the answer key.
-- `server/room.ts` - sockets, timers, and permissions. Decides *when* to
-  dispatch and *who* may, and does no rule reasoning of its own.
+- `server/room.ts` - sockets, timers, and permissions. Decides _when_ to
+  dispatch and _who_ may, and does no rule reasoning of its own.
 - `src/client/` - the primitives all three surfaces share: `mountSurface`, the
   element builder, the rAF ticker, and the socket. Each surface is then a thin
   `main.ts` plus its own `scenes/` or `panes/`.
@@ -252,7 +252,7 @@ distribute.
 
 ## A note on the name
 
-*Jeopardy!* is a trademark of Jeopardy Productions, Inc. This is an unaffiliated
+_Jeopardy!_ is a trademark of Jeopardy Productions, Inc. This is an unaffiliated
 clone built for playing at home. The look is an homage and the fonts are
 lookalikes rather than the broadcast's licensed Swiss 911 and ITC Korinna. Worth
 keeping that in mind before putting it on a public URL under that name.

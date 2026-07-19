@@ -29,15 +29,17 @@ const FOLD: Record<string, string> = {
  * spaces. This is the basis of every key in this file.
  */
 export function fold(text: string): string {
-  return text
-    .normalize("NFD")
-    // Strip combining marks left behind by the decomposition.
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[đĐð]/g, (character) => FOLD[character] ?? character)
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return (
+    text
+      .normalize("NFD")
+      // Strip combining marks left behind by the decomposition.
+      .replace(/[̀-ͯ]/g, "")
+      .replace(/[đĐð]/g, (character) => FOLD[character] ?? character)
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
 }
 
 /**
@@ -85,17 +87,126 @@ export function answerCore(answer: string): string {
  * answer sharing `koji` says nothing about either.
  */
 const STOPWORDS = new Set([
-  "a", "ali", "bi", "bio", "bila", "bili", "bilo", "biti", "ce", "cega", "cemu",
-  "da", "do", "dok", "ga", "i", "iako", "ih", "ili", "im", "iz", "ja", "je",
-  "jedan", "jedna", "jedno", "jer", "joj", "jos", "ju", "kad", "kada", "kako",
-  "kao", "koja", "koje", "koji", "kojim", "koju", "kod", "li", "me", "mi", "mu", "na",
-  "nad", "nakon", "nas", "ne", "nego", "neka", "neki", "nekog", "netko", "nije",
-  "nisu", "njegov", "njezin", "njih", "no", "o", "od", "oko", "on", "ona",
-  "one", "oni", "ono", "onda", "osim", "pa", "po", "pod", "prema", "preko",
-  "pri", "prije", "protiv", "s", "sa", "sam", "samo", "se", "si", "smo", "st",
-  "sto", "su", "sve", "svi", "svoj", "ta", "taj", "tako", "te", "tada", "tim",
-  "to", "tko", "u", "uz", "va", "vam", "vas", "ve", "vec", "vi", "za", "zbog",
-  "ze", "the", "of", "and", "in", "is", "are", "a", "an", "this", "that",
+  "a",
+  "ali",
+  "bi",
+  "bio",
+  "bila",
+  "bili",
+  "bilo",
+  "biti",
+  "ce",
+  "cega",
+  "cemu",
+  "da",
+  "do",
+  "dok",
+  "ga",
+  "i",
+  "iako",
+  "ih",
+  "ili",
+  "im",
+  "iz",
+  "ja",
+  "je",
+  "jedan",
+  "jedna",
+  "jedno",
+  "jer",
+  "joj",
+  "jos",
+  "ju",
+  "kad",
+  "kada",
+  "kako",
+  "kao",
+  "koja",
+  "koje",
+  "koji",
+  "kojim",
+  "koju",
+  "kod",
+  "li",
+  "me",
+  "mi",
+  "mu",
+  "na",
+  "nad",
+  "nakon",
+  "nas",
+  "ne",
+  "nego",
+  "neka",
+  "neki",
+  "nekog",
+  "netko",
+  "nije",
+  "nisu",
+  "njegov",
+  "njezin",
+  "njih",
+  "no",
+  "o",
+  "od",
+  "oko",
+  "on",
+  "ona",
+  "one",
+  "oni",
+  "ono",
+  "onda",
+  "osim",
+  "pa",
+  "po",
+  "pod",
+  "prema",
+  "preko",
+  "pri",
+  "prije",
+  "protiv",
+  "s",
+  "sa",
+  "sam",
+  "samo",
+  "se",
+  "si",
+  "smo",
+  "st",
+  "sto",
+  "su",
+  "sve",
+  "svi",
+  "svoj",
+  "ta",
+  "taj",
+  "tako",
+  "te",
+  "tada",
+  "tim",
+  "to",
+  "tko",
+  "u",
+  "uz",
+  "va",
+  "vam",
+  "vas",
+  "ve",
+  "vec",
+  "vi",
+  "za",
+  "zbog",
+  "ze",
+  "the",
+  "of",
+  "and",
+  "in",
+  "is",
+  "are",
+  "a",
+  "an",
+  "this",
+  "that",
 ]);
 
 export function isStopword(word: string): boolean {

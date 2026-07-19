@@ -378,7 +378,10 @@ export class AudioEngine {
    * always opening with the same four bars, which after a dozen clues is the
    * difference between atmosphere and a ringtone.
    */
-  startMusic({ gain = 0.45, from = 0 }: { gain?: number; from?: number } = {}): void {
+  startMusic({
+    gain = 0.45,
+    from = 0,
+  }: { gain?: number; from?: number } = {}): void {
     this.stopMusic(0.1);
     if (this.samples.has("theme")) {
       this.music = this.samples.play("theme", { gain, offset: from });

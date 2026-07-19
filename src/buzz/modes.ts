@@ -94,7 +94,8 @@ export function currentMode(
   if (me.beatenBy) {
     // Already in line: this phone rang in and lost the race, and the clue falls
     // to it if the player on the hook misses.
-    if (view.buzzRace.some((entry) => entry.playerId === me.id)) return "queued";
+    if (view.buzzRace.some((entry) => entry.playerId === me.id))
+      return "queued";
     // Not in yet, and may still join.
     if (me.canBuzz) return "queue";
     return "beaten";
@@ -105,7 +106,8 @@ export function currentMode(
     // The room is live but this phone is still serving what it spent on the
     // count-in. Ranked below `sent` so a player who got their buzz away is
     // never dragged back into waiting.
-    const arms = held && held.handicapMs > 0 ? armsAt(view, held.handicapMs) : null;
+    const arms =
+      held && held.handicapMs > 0 ? armsAt(view, held.handicapMs) : null;
     return arms !== null && held!.now < arms ? "held" : "open";
   }
   // A Daily Double buy-in you already took: in, and waiting on everyone else.

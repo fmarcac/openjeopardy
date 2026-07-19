@@ -89,7 +89,10 @@ export function answerFrequencies(
 }
 
 /** A word's share of an answer's identity. Rare words carry it; common ones don't. */
-function specificity(word: string, frequencies: ReadonlyMap<string, number>): number {
+function specificity(
+  word: string,
+  frequencies: ReadonlyMap<string, number>,
+): number {
   return 1 / Math.max(1, frequencies.get(stem(word)) ?? 1);
 }
 
@@ -110,7 +113,9 @@ function clueContains(clueStems: Set<string>, word: string): boolean {
   for (const candidate of clueStems) {
     if (candidate.length < 5) continue;
     const [shorter, longer] =
-      candidate.length <= target.length ? [candidate, target] : [target, candidate];
+      candidate.length <= target.length
+        ? [candidate, target]
+        : [target, candidate];
     if (!longer.startsWith(shorter)) continue;
     // Most of the longer word, not just its opening. `budi` is 50% of
     // `budimpes` and means nothing; `tokij` is 83% of `tokijem` and means

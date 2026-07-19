@@ -52,7 +52,11 @@ describe("round-tripping the bank", () => {
   });
 
   it("keeps a category's name and tags", () => {
-    db.upsertCategory({ id: "geo", name: "Zemljopis", tags: ["svijet", "mape"] });
+    db.upsertCategory({
+      id: "geo",
+      name: "Zemljopis",
+      tags: ["svijet", "mape"],
+    });
 
     const [category] = db.toBank().categories;
     expect(category?.name).toBe("Zemljopis");

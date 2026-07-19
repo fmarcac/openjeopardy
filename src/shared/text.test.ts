@@ -176,10 +176,7 @@ describe("contentWords", () => {
   });
 
   it("folds before splitting, so diacritics do not survive into the words", () => {
-    expect(contentWords("Šibenska županija")).toEqual([
-      "sibenska",
-      "zupanija",
-    ]);
+    expect(contentWords("Šibenska županija")).toEqual(["sibenska", "zupanija"]);
   });
 });
 
@@ -210,7 +207,8 @@ describe("similarity", () => {
   });
 
   it("is symmetric", () => {
-    const a = "Ova rijeka izvire u njemačkom Schwarzwaldu i utječe u Crno more.";
+    const a =
+      "Ova rijeka izvire u njemačkom Schwarzwaldu i utječe u Crno more.";
     const b = "Rijeka koja izvire u Schwarzwaldu i utječe u Crno more.";
     expect(similarity(a, b)).toBe(similarity(b, a));
   });

@@ -23,12 +23,17 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { BankDatabase } from "../server/bank-db.js";
-import { findDuplicates, type DuplicateCandidate } from "../src/shared/duplicates.js";
+import {
+  findDuplicates,
+  type DuplicateCandidate,
+} from "../src/shared/duplicates.js";
 import { findLeaks } from "../src/shared/leak.js";
 import { fold } from "../src/shared/text.js";
 import type { BankClue } from "../src/shared/bank.js";
 
-const [inputPath] = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
+const [inputPath] = process.argv
+  .slice(2)
+  .filter((arg) => !arg.startsWith("--"));
 const write = process.argv.includes("--write");
 
 if (!inputPath) {
@@ -48,7 +53,10 @@ function slug(text: string): string {
  * question lands on the same row and keeps whatever fact-check it already had.
  */
 function clueId(categoryId: string, clue: string): string {
-  const digest = createHash("sha1").update(clue.trim()).digest("hex").slice(0, 8);
+  const digest = createHash("sha1")
+    .update(clue.trim())
+    .digest("hex")
+    .slice(0, 8);
   return `${categoryId}-${digest}`;
 }
 
@@ -89,7 +97,9 @@ console.log(
   `Incoming: ${incoming.length} categories, ` +
     `${incoming.reduce((n, c) => n + (c.clues?.length ?? 0), 0)} clues`,
 );
-console.log(`Fact-check verdicts available: ${checked} (${confirmed.size} passed)\n`);
+console.log(
+  `Fact-check verdicts available: ${checked} (${confirmed.size} passed)\n`,
+);
 
 // --- Shape the batch --------------------------------------------------------
 
@@ -201,7 +211,9 @@ const droppedByLeak = new Set(
     .map((finding) => finding.clueId),
 );
 
-const alreadyPresent = newCandidates.filter((c) => existingIds.has(c.id)).length;
+const alreadyPresent = newCandidates.filter((c) =>
+  existingIds.has(c.id),
+).length;
 
 const kept = staged.filter(
   (entry) =>

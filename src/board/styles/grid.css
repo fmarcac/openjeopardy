@@ -146,7 +146,6 @@
   }
 }
 
-
 .grid {
   display: grid;
   gap: var(--gap);

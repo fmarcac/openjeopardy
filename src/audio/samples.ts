@@ -13,11 +13,7 @@
  */
 
 export type SampleName =
-  | "theme"
-  | "times-up"
-  | "correct"
-  | "incorrect"
-  | "daily-double";
+  "theme" | "times-up" | "correct" | "incorrect" | "daily-double";
 
 const FILES: Record<SampleName, string> = {
   theme: "/audio/theme.mp3",
@@ -140,10 +136,7 @@ export class SampleBank {
    * Play a sample. Returns a handle that can stop it early - the think music
    * has to stop the instant a host rules, not run on over the next clue.
    */
-  play(
-    name: SampleName,
-    { gain = 1, loop = false, offset = 0 } = {},
-  ): Playing {
+  play(name: SampleName, { gain = 1, loop = false, offset = 0 } = {}): Playing {
     const context = this.context();
     const destination = this.destination();
     const buffer = this.buffers.get(name);

@@ -202,11 +202,13 @@ const TOLERATED: Record<string, string> = {
   "nezaboravni-likovi-fd7450ab": "'kapetan' classifies; the answer is Nemo",
   "motosport-a852131b": "'reli' classifies; the answer is Dakar",
   "svemirske-sonde-43ccdd4a": "'sonde' classifies; the answer is Voyager",
-  "znanstvena-putovanja-d204f190": "'ekspedicija' classifies; the answer is Challenger",
+  "znanstvena-putovanja-d204f190":
+    "'ekspedicija' classifies; the answer is Challenger",
   "newtonovi-zakoni-85c4cac1": "'potencija' classifies; the answer is druga",
   "pisma-svijeta-e7566067": "'kamen' classifies; the answer is Rosette",
   "internet-d08d2448": "detector artifact - folding strips '@', leaving 'znak'",
-  "elektricitet-d72dbc14": "'električnu struju' shares a root, but does not name the particle",
+  "elektricitet-d72dbc14":
+    "'električnu struju' shares a root, but does not name the particle",
 };
 
 const db = new BankDatabase();
@@ -214,7 +216,13 @@ const all = db.allClues();
 const byId = new Map(all.map((clue) => [clue.id, clue]));
 
 let applied = 0;
-const rewritten: { old: string; clue: string; answer: string; categoryId: string; level: number }[] = [];
+const rewritten: {
+  old: string;
+  clue: string;
+  answer: string;
+  categoryId: string;
+  level: number;
+}[] = [];
 
 for (const [id, fix] of Object.entries(FIXES)) {
   const existing = byId.get(id);
@@ -231,9 +239,19 @@ for (const [id, fix] of Object.entries(FIXES)) {
   if (fix.answer) console.log(`  answer: ${existing.answer}  ->  ${answer}`);
 
   // Did the rewrite actually close the leak?
-  const still = detectLeak(clue, answer, answerFrequencies(
-    all.map((c) => ({ id: c.id, categoryId: c.categoryId, clue: c.clue, answer: c.answer, level: c.level })),
-  ));
+  const still = detectLeak(
+    clue,
+    answer,
+    answerFrequencies(
+      all.map((c) => ({
+        id: c.id,
+        categoryId: c.categoryId,
+        clue: c.clue,
+        answer: c.answer,
+        level: c.level,
+      })),
+    ),
+  );
   if (still && still.severity === "names") {
     console.log(`  !! still names the answer (${still.words.join(", ")})`);
   }
@@ -248,8 +266,11 @@ for (const [id, fix] of Object.entries(FIXES)) {
   applied += 1;
 }
 
-console.log(`\n\n${applied} clues rewritten, ${Object.keys(TOLERATED).length} findings judged tolerable:`);
-for (const [id, why] of Object.entries(TOLERATED)) console.log(`  ${id}  ${why}`);
+console.log(
+  `\n\n${applied} clues rewritten, ${Object.keys(TOLERATED).length} findings judged tolerable:`,
+);
+for (const [id, why] of Object.entries(TOLERATED))
+  console.log(`  ${id}  ${why}`);
 
 if (!write) {
   console.log(`\nDry run. Nothing was changed - pass --write to apply.`);
@@ -260,7 +281,10 @@ if (!write) {
 const { createHash } = await import("node:crypto");
 db.transaction(() => {
   for (const entry of rewritten) {
-    const digest = createHash("sha1").update(entry.clue.trim()).digest("hex").slice(0, 8);
+    const digest = createHash("sha1")
+      .update(entry.clue.trim())
+      .digest("hex")
+      .slice(0, 8);
     const id = `${entry.categoryId}-${digest}`;
     // The claim is unchanged, so the fact-check it already passed still stands.
     db.upsertClue(entry.categoryId, {
@@ -276,4 +300,6 @@ db.transaction(() => {
 
 const counts = db.counts();
 db.close();
-console.log(`\nApplied. Bank: ${counts.categories} categories, ${counts.clues} clues (${counts.verified} verified).`);
+console.log(
+  `\nApplied. Bank: ${counts.categories} categories, ${counts.clues} clues (${counts.verified} verified).`,
+);

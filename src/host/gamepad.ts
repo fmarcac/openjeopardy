@@ -114,7 +114,8 @@ export function actionForButton(
       return null;
     case BUTTON.rb:
       if (canJudge(view)) return { type: "judge", correct: false };
-      if (canJudgeWritten(view)) return { type: "judgeWritten", correct: false };
+      if (canJudgeWritten(view))
+        return { type: "judgeWritten", correct: false };
       return null;
 
     /*

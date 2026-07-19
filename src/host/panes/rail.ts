@@ -85,7 +85,10 @@ function renderAutoToggle({ view, act, context }: Cockpit): HTMLElement[] {
   const countdown = h("div", { class: "clock" });
   if (on && view.autoDueAt != null) {
     const value = h("div", { class: "clock__value", text: "" });
-    countdown.append(value, h("div", { class: "hint", text: "until the next beat" }));
+    countdown.append(
+      value,
+      h("div", { class: "hint", text: "until the next beat" }),
+    );
     context.countdown(view.autoDueAt, 8_000, (left) => {
       value.textContent = `${left.toFixed(1)}s`;
     });

@@ -71,7 +71,9 @@ function read(
     if (!pattern.test(file)) continue;
     let parsed: VerdictFile;
     try {
-      parsed = JSON.parse(readFileSync(resolve(dir, file), "utf8")) as VerdictFile;
+      parsed = JSON.parse(
+        readFileSync(resolve(dir, file), "utf8"),
+      ) as VerdictFile;
     } catch {
       console.warn(`  ! ${file} is not valid JSON - skipped`);
       continue;
@@ -98,7 +100,13 @@ console.log(`Unchecked clues in the bank: ${unverified.length}`);
 console.log(`Verdicts - ReviewerA: ${reviewerA.size}, ReviewerB: ${reviewerB.size}\n`);
 
 const bothCorrect: string[] = [];
-const rejected: { id: string; by: string; note?: string; clue: string; answer: string }[] = [];
+const rejected: {
+  id: string;
+  by: string;
+  note?: string;
+  clue: string;
+  answer: string;
+}[] = [];
 const undecided: string[] = [];
 let bothSaw = 0;
 let agreed = 0;
@@ -120,7 +128,9 @@ for (const clue of unverified) {
     rejected.push({
       id: clue.id,
       by,
-      ...((bad(a) ? a?.note : b?.note) ? { note: bad(a) ? a?.note : b?.note } : {}),
+      ...((bad(a) ? a?.note : b?.note)
+        ? { note: bad(a) ? a?.note : b?.note }
+        : {}),
       clue: clue.clue,
       answer: clue.answer,
     });
@@ -137,7 +147,9 @@ for (const clue of unverified) {
 
 console.log(`Both models passed it     ${bothCorrect.length}`);
 console.log(`Either model rejected it  ${rejected.length}`);
-console.log(`Not settled by both       ${undecided.length}  (stays unverified)`);
+console.log(
+  `Not settled by both       ${undecided.length}  (stays unverified)`,
+);
 if (bothSaw > 0) {
   console.log(
     `\nAgreement where both looked: ${((agreed / bothSaw) * 100).toFixed(1)}% of ${bothSaw}`,
@@ -158,7 +170,9 @@ writeFileSync(
   resolve(ROOT, "questions", "rejected.json"),
   `${JSON.stringify({ rejected }, null, 2)}\n`,
 );
-console.log(`\nEvery rejection and its reasoning written to questions/rejected.json`);
+console.log(
+  `\nEvery rejection and its reasoning written to questions/rejected.json`,
+);
 
 if (!write) {
   console.log(`\nDry run. Nothing was changed - pass --write to apply.`);

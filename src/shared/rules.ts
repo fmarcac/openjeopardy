@@ -1343,7 +1343,10 @@ function applyAction(state: GameState, action: Action): GameState {
           ...p,
           score: p.score + delta,
         })),
-        writtenRulings: { ...state.writtenRulings, [player.id]: action.correct },
+        writtenRulings: {
+          ...state.writtenRulings,
+          [player.id]: action.correct,
+        },
         // Deliberately allowed to run one past the last player. That final
         // state - everyone ruled on, nobody spotlit - is the beat where the
         // board puts up the correct response, and it is the whole reason the

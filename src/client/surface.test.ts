@@ -118,9 +118,7 @@ async function mount(options: {
         : document.createTextNode(view.phase);
     },
     ...(options.placeholder ? { placeholder: options.placeholder } : {}),
-    ...(options.onStatus
-      ? { onStatus: options.onStatus as never }
-      : {}),
+    ...(options.onStatus ? { onStatus: options.onStatus as never } : {}),
   });
 
   return { handle, renders, root, socket: sockets[0]! };

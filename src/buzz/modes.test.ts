@@ -215,7 +215,10 @@ describe("waitingMessage", () => {
   });
 
   it("confirms a locked-in Final response", () => {
-    const state = view({ finalResponse: "What is Paris?" }, { phase: "finalClue" });
+    const state = view(
+      { finalResponse: "What is Paris?" },
+      { phase: "finalClue" },
+    );
     expect(waitingMessage(state)).toBe("Locked in");
   });
 

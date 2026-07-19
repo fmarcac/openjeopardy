@@ -16,7 +16,12 @@ import {
 } from "../../shared/protocol.js";
 import type { ClientView, PlayerView } from "../../shared/views.js";
 import { BINDINGS, hint as bindingHint } from "../input.js";
-import { answeringPlayer, canJudge, canOpenBuzzers, stake } from "../selectors.js";
+import {
+  answeringPlayer,
+  canJudge,
+  canOpenBuzzers,
+  stake,
+} from "../selectors.js";
 import {
   carryOn,
   actions,
@@ -91,7 +96,10 @@ function renderBuzzStatus(
         h("div", {
           class: "buzz-status__queue",
           text: queued
-            .map((player) => `${player.name} ${buzzDelta(player.buzzDeltaMs ?? 0)}`)
+            .map(
+              (player) =>
+                `${player.name} ${buzzDelta(player.buzzDeltaMs ?? 0)}`,
+            )
             .join(" · "),
         }),
       );
@@ -127,10 +135,7 @@ export function renderClue({ view, context, act }: Cockpit): HTMLElement {
     h("div", { class: "clue-read", text: clue.text }),
     answerBox("Correct response", clue.answer ?? ""),
     renderBuzzStatus(view, live, context),
-    judgeButtons(
-      (correct) => act({ type: "judge", correct }),
-      !canJudge(view),
-    ),
+    judgeButtons((correct) => act({ type: "judge", correct }), !canJudge(view)),
     actions(
       isLive &&
         view.buzzArming &&

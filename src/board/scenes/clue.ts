@@ -18,7 +18,10 @@ import type { ClientView } from "../../shared/views.js";
 import { clueOrigin } from "./grid.js";
 
 /** A labelled bar with a number over it, the shape both clue clocks share. */
-function meter(label: string, wide = false): {
+function meter(
+  label: string,
+  wide = false,
+): {
   element: HTMLElement;
   value: HTMLElement;
   fill: HTMLElement;
@@ -93,10 +96,7 @@ function renderRace(view: ClientView): HTMLElement | null {
   return strip;
 }
 
-function renderFooter(
-  view: ClientView,
-  context: RenderContext,
-): HTMLElement {
+function renderFooter(view: ClientView, context: RenderContext): HTMLElement {
   const footer = h("div", { class: "clue__footer" });
   const answering = view.players.find((player) => player.isAnswering);
 
@@ -278,7 +278,9 @@ export function renderDailyDouble(
   const fresh = isNew("daily-double", view.clue?.id ?? null);
   const joined = arrivals(
     "daily-double-field",
-    view.players.filter((player) => inField.includes(player.id)).map((p) => p.id),
+    view.players
+      .filter((player) => inField.includes(player.id))
+      .map((p) => p.id),
   );
 
   return h(

@@ -181,7 +181,12 @@ export class Room {
       // `at` matters here too: a bot wagering on a Daily Double starts the same
       // answer clock a person does.
       wager: (playerId, amount) =>
-        this.dispatch({ type: "submitWager", playerId, amount, at: Date.now() }),
+        this.dispatch({
+          type: "submitWager",
+          playerId,
+          amount,
+          at: Date.now(),
+        }),
       finalResponse: (playerId, response) =>
         this.dispatch({ type: "submitWrittenResponse", playerId, response }),
       // The same check a phone's pick goes through: the board belongs to
@@ -406,10 +411,7 @@ export class Room {
     return id;
   }
 
-  private handleHostAction(
-    socket: WebSocket | null,
-    action: HostAction,
-  ): void {
+  private handleHostAction(socket: WebSocket | null, action: HostAction): void {
     switch (action.type) {
       case "loadGame": {
         const result = parseGame(action.file);
@@ -848,10 +850,8 @@ export class Room {
         this.setTimer("pick", left, () => this.passTheBoard());
         // Telegraphed: the room is told it is about to happen while there is
         // still time to do something about it.
-        this.setTimer(
-          "pickWarning",
-          Math.max(0, left - PICK_WARNING_MS),
-          () => this.broadcastEvent({ kind: "pickWarning" }),
+        this.setTimer("pickWarning", Math.max(0, left - PICK_WARNING_MS), () =>
+          this.broadcastEvent({ kind: "pickWarning" }),
         );
       }
     }
@@ -905,10 +905,8 @@ export class Room {
      * anybody. The ruling stays the host's.
      */
     if (before.answerDueAt === null && after.answerDueAt !== null) {
-      this.setTimer(
-        "answer",
-        Math.max(0, after.answerDueAt - Date.now()),
-        () => this.broadcastEvent({ kind: "timeUp" }),
+      this.setTimer("answer", Math.max(0, after.answerDueAt - Date.now()), () =>
+        this.broadcastEvent({ kind: "timeUp" }),
       );
     }
 
@@ -941,10 +939,7 @@ export class Room {
        * is how a room got told it had run out of time after everybody had
        * already answered.
        */
-      if (
-        before.phase === "finalClue" ||
-        before.phase === "dailyDoubleClue"
-      ) {
+      if (before.phase === "finalClue" || before.phase === "dailyDoubleClue") {
         this.clearTimer("finalThink");
       }
 

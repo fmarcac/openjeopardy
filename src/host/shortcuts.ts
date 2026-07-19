@@ -34,7 +34,8 @@ function actionFor(key: string, view: ClientView): HostAction | null {
       return null;
     case "n":
       if (canJudge(view)) return { type: "judge", correct: false };
-      if (canJudgeWritten(view)) return { type: "judgeWritten", correct: false };
+      if (canJudgeWritten(view))
+        return { type: "judgeWritten", correct: false };
       return null;
     case "r":
       return canRevealAnswer(view) ? { type: "revealAnswer" } : null;

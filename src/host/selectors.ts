@@ -82,7 +82,8 @@ export function canRevealAnswer(view: ClientView): boolean {
  * ruling, or for a square.
  */
 export function nextBeat(view: ClientView): HostAction | null {
-  if (view.phase === "clue" && view.buzzArming) return { type: "openBuzzersNow" };
+  if (view.phase === "clue" && view.buzzArming)
+    return { type: "openBuzzersNow" };
   if (canOpenBuzzers(view)) return { type: "openBuzzers" };
   if (view.phase === "clueResolved") return { type: "backToBoard" };
   if (view.phase === "intro" || view.phase === "categoryReveal")

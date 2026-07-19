@@ -156,19 +156,17 @@ function normalize(file: GameFile): Game {
     const categories = round.categories.map(
       (category, categoryIndex): Category => ({
         name: category.name,
-        clues: category.clues.map(
-          (clue, rowIndex): Clue => ({
-            id: `r${roundIndex}c${categoryIndex}q${rowIndex}`,
-            clue: clue.clue,
-            answer: clue.answer,
-            value: clue.value ?? derivedValue(roundIndex, rowIndex),
-            dailyDouble: clue.dailyDouble ?? false,
-            ...(clue.image ? { image: clue.image } : {}),
-            ...(clue.audio ? { audio: clue.audio } : {}),
-            categoryIndex,
-            rowIndex,
-          }),
-        ),
+        clues: category.clues.map((clue, rowIndex): Clue => ({
+          id: `r${roundIndex}c${categoryIndex}q${rowIndex}`,
+          clue: clue.clue,
+          answer: clue.answer,
+          value: clue.value ?? derivedValue(roundIndex, rowIndex),
+          dailyDouble: clue.dailyDouble ?? false,
+          ...(clue.image ? { image: clue.image } : {}),
+          ...(clue.audio ? { audio: clue.audio } : {}),
+          categoryIndex,
+          rowIndex,
+        })),
       }),
     );
 

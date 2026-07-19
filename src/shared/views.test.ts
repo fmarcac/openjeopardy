@@ -17,11 +17,7 @@ import {
   type GameState,
   type Player,
 } from "./rules.js";
-import {
-  project,
-  type ClientView,
-  type ProjectionExtras,
-} from "./views.js";
+import { project, type ClientView, type ProjectionExtras } from "./views.js";
 
 // --- Fixtures ---------------------------------------------------------------
 
@@ -1041,14 +1037,38 @@ describe("the Final Jeopardy! clock", () => {
  * moment the whole game builds to.
  */
 describe("what the board may see during the Final reveal", () => {
-  function finalState(revealCount: number, phase: "finalReveal" | "podium" | "finalClue" = "finalReveal"): GameState {
+  function finalState(
+    revealCount: number,
+    phase: "finalReveal" | "podium" | "finalClue" = "finalReveal",
+  ): GameState {
     return {
       ...initialState("TEST"),
       phase,
       players: [
-        { id: "low", name: "Low", score: 200, connected: true, kind: "phone", colorIndex: 0 },
-        { id: "mid", name: "Mid", score: 600, connected: true, kind: "phone", colorIndex: 1 },
-        { id: "top", name: "Top", score: 900, connected: true, kind: "phone", colorIndex: 2 },
+        {
+          id: "low",
+          name: "Low",
+          score: 200,
+          connected: true,
+          kind: "phone",
+          colorIndex: 0,
+        },
+        {
+          id: "mid",
+          name: "Mid",
+          score: 600,
+          connected: true,
+          kind: "phone",
+          colorIndex: 1,
+        },
+        {
+          id: "top",
+          name: "Top",
+          score: 900,
+          connected: true,
+          kind: "phone",
+          colorIndex: 2,
+        },
       ],
       writtenField: ["low", "mid", "top"],
       wagers: { low: 200, mid: 300, top: 400 },

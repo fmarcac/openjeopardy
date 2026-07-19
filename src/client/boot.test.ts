@@ -482,7 +482,9 @@ describe("the phone specifically", () => {
     );
 
     // Nothing goes to the server  -  an early press must cost nothing...
-    expect(socket.sent.map((raw) => JSON.parse(raw)).find((m) => m.type === "buzz")).toBeUndefined();
+    expect(
+      socket.sent.map((raw) => JSON.parse(raw)).find((m) => m.type === "buzz"),
+    ).toBeUndefined();
     // ...but the button must visibly react, or it reads as broken. Making the
     // early press wholly inert was a real regression.
     expect(button.classList.contains("buzzer--too-early")).toBe(true);
@@ -754,7 +756,8 @@ describe("the host cockpit on a phone", () => {
     // Two collapsed sections, and the stage ahead of both of them.
     const drawers = app.querySelectorAll(".drawer");
     expect(drawers.length).toBe(2);
-    for (const drawer of drawers) expect(drawer.hasAttribute("open")).toBe(false);
+    for (const drawer of drawers)
+      expect(drawer.hasAttribute("open")).toBe(false);
 
     const children = [...app.children];
     const stage = children.findIndex((node) =>

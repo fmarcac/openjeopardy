@@ -211,7 +211,11 @@ const phone = mountSurface({
   signature,
   render,
   placeholder: () =>
-    h("div", { class: "join" }, h("div", { class: "status", text: "Connecting…" })),
+    h(
+      "div",
+      { class: "join" },
+      h("div", { class: "status", text: "Connecting…" }),
+    ),
   onView: (next, previous) => {
     // A new clue clears the local "I already buzzed" flag, and whatever was
     // half-typed for the last one - a draft that outlived its round would come

@@ -13,7 +13,13 @@ import { money } from "../../client/format.js";
 import type { ClientView } from "../../shared/views.js";
 import { BINDINGS, hint as bindingHint } from "../input.js";
 import {
-  carryOn, actions, button, eyebrow, hint, type Cockpit } from "../ui.js";
+  carryOn,
+  actions,
+  button,
+  eyebrow,
+  hint,
+  type Cockpit,
+} from "../ui.js";
 
 /** A peek at the clues in the category being read, so the host can pitch it. */
 function renderPeek(view: ClientView, index: number): HTMLElement | null {

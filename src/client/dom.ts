@@ -50,7 +50,9 @@ export function h<K extends keyof HTMLElementTagNameMap>(
     if (value === undefined || value === null || value === false) continue;
 
     if (key === "class")
-      element.className = Array.isArray(value) ? classes(...value) : String(value);
+      element.className = Array.isArray(value)
+        ? classes(...value)
+        : String(value);
     else if (key === "text") element.textContent = String(value);
     else if (key === "html") element.innerHTML = String(value);
     else if (key === "style" && typeof value === "object")
@@ -74,7 +76,9 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 }
 
 /** Children that may be absent, for spreading into `h(...)`. */
-export function present(...children: (Node | null | undefined | false)[]): Node[] {
+export function present(
+  ...children: (Node | null | undefined | false)[]
+): Node[] {
   return children.filter((child): child is Node => Boolean(child));
 }
 

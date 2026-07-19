@@ -388,20 +388,18 @@ function projectBoard(state: GameState, surface: Surface): BoardView | null {
     roundName: round.name,
     categories: round.categories.map((category) => ({
       name: category.name,
-      tiles: category.clues.map(
-        (clue): TileView => ({
-          id: clue.id,
-          value: clue.value,
-          played: state.playedClueIds.includes(clue.id),
-          ...(isHost
-            ? {
-                dailyDouble: clue.dailyDouble,
-                clue: clue.clue,
-                answer: clue.answer,
-              }
-            : {}),
-        }),
-      ),
+      tiles: category.clues.map((clue): TileView => ({
+        id: clue.id,
+        value: clue.value,
+        played: state.playedClueIds.includes(clue.id),
+        ...(isHost
+          ? {
+              dailyDouble: clue.dailyDouble,
+              clue: clue.clue,
+              answer: clue.answer,
+            }
+          : {}),
+      })),
     })),
   };
 }
@@ -460,7 +458,10 @@ const WRITTEN_VIEW_PHASES = new Set<Phase>([
   "podium",
 ]);
 
-function projectWritten(state: GameState, surface: Surface): WrittenView | null {
+function projectWritten(
+  state: GameState,
+  surface: Surface,
+): WrittenView | null {
   if (!state.game || !WRITTEN_VIEW_PHASES.has(state.phase)) return null;
   const kind = writtenKind(state.phase) ?? "final";
   const clue = kind === "final" ? state.game.final : activeClue(state);
@@ -596,9 +597,7 @@ function projectMe(
       : {}),
     // "Am I in this round at all?" - the question the phone answers with either
     // a screen to type on or "you're out of this one".
-    isFinalist: isWrittenPhase(state.phase)
-      ? inField
-      : isFinalEligible(player),
+    isFinalist: isWrittenPhase(state.phase) ? inField : isFinalEligible(player),
     inWrittenRound: inField,
     awaitingFinalResponse:
       (state.phase === "finalClue" || state.phase === "dailyDoubleClue") &&

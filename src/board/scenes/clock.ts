@@ -58,8 +58,7 @@ function currentClock(view: ClientView): Clock | null {
 
   if (view.buzzClosesAt !== null)
     return {
-      label:
-        view.phase === "dailyDoubleBuzz" ? "To buy in" : "To ring in",
+      label: view.phase === "dailyDoubleBuzz" ? "To buy in" : "To ring in",
       deadline: view.buzzClosesAt,
       windowMs: BUZZ_WINDOW_MS,
       urgentAt: 3,

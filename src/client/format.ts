@@ -19,7 +19,8 @@ const PALETTE_SIZE = 6;
  * is one extra operation.
  */
 export function playerColor(colorIndex: number): string {
-  const index = ((Math.trunc(colorIndex) % PALETTE_SIZE) + PALETTE_SIZE) % PALETTE_SIZE;
+  const index =
+    ((Math.trunc(colorIndex) % PALETTE_SIZE) + PALETTE_SIZE) % PALETTE_SIZE;
   return `var(--player-${index})`;
 }
 

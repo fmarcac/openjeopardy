@@ -125,7 +125,10 @@ function renderScoreStrip(view: ClientView): HTMLElement {
       h(
         "div",
         {
-          class: ["topbar__score", player.hasControl && "topbar__score--control"],
+          class: [
+            "topbar__score",
+            player.hasControl && "topbar__score--control",
+          ],
           style: playerTint(player.colorIndex),
         },
         h("span", { class: "topbar__name", text: player.name }),

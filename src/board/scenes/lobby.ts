@@ -4,10 +4,7 @@ import { arrivals, h, isNew } from "../../client/dom.js";
 import { playerTint } from "../../client/format.js";
 import type { ClientView } from "../../shared/views.js";
 
-export function renderLobby(
-  view: ClientView,
-  qrDataUrl: string,
-): HTMLElement {
+export function renderLobby(view: ClientView, qrDataUrl: string): HTMLElement {
   // Who has arrived since the last render, so only their name slams in.
   const joined = arrivals(
     "lobby-roster",
@@ -77,7 +74,9 @@ export function renderIntro(view: ClientView): HTMLElement {
 export function renderRoundCard(title: string, eyebrow: string): HTMLElement {
   return h(
     "div",
-    { class: ["round-card", isNew("round-card", title) && "round-card--enter"] },
+    {
+      class: ["round-card", isNew("round-card", title) && "round-card--enter"],
+    },
     h("div", { class: "lobby__label", text: eyebrow }),
     h("div", { class: "round-card__title", text: title }),
   );

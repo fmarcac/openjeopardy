@@ -113,7 +113,10 @@ export function renderHeader(view: ClientView): HTMLElement {
       h("div", { class: "buzz-head__name", text: me.name }),
       ranked
         ? h("div", {
-            class: ["buzz-head__rank", me.rank === 1 && "buzz-head__rank--lead"],
+            class: [
+              "buzz-head__rank",
+              me.rank === 1 && "buzz-head__rank--lead",
+            ],
             text: `${place(me.rank)} of ${me.fieldSize}`,
           })
         : null,
@@ -242,7 +245,9 @@ export function renderFinalResponse(
     h("div", {
       class: "panel__title",
       text:
-        view.written?.kind === "dailyDouble" ? "Daily Double" : "Final Jeopardy!",
+        view.written?.kind === "dailyDouble"
+          ? "Daily Double"
+          : "Final Jeopardy!",
     }),
     view.written?.text
       ? h("div", { class: "panel__clue", text: view.written.text })
@@ -251,7 +256,10 @@ export function renderFinalResponse(
     reading ? null : meter,
     reading ? null : input,
     reading
-      ? h("div", { class: "panel__hint", text: "Listen  -  the clock is not running yet" })
+      ? h("div", {
+          class: "panel__hint",
+          text: "Listen  -  the clock is not running yet",
+        })
       : h("button", { class: "big-btn", text: "Lock it in", onclick: submit }),
     reading
       ? null
@@ -424,10 +432,7 @@ export function renderJoin(
   );
 }
 
-export function renderStatus(
-  view: ClientView,
-  online: boolean,
-): HTMLElement {
+export function renderStatus(view: ClientView, online: boolean): HTMLElement {
   return h("div", {
     class: `status${online ? "" : " status--offline"}`,
     text: online ? `Room ${view.roomCode}` : "Reconnecting…",

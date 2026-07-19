@@ -184,6 +184,8 @@ export function findDuplicates(
 }
 
 /** Just the ids to remove, for a caller that only wants the verdict. */
-export function duplicateIdsToDrop(duplicates: readonly Duplicate[]): Set<string> {
+export function duplicateIdsToDrop(
+  duplicates: readonly Duplicate[],
+): Set<string> {
   return new Set(duplicates.map((duplicate) => duplicate.drop.id));
 }

@@ -8,10 +8,7 @@
 
 import { beforeEach, describe, expect, it } from "vitest";
 
-import {
-  arrivals,
-  forgetArrivals,
-  isNew, classes, h, present } from "./dom.js";
+import { arrivals, forgetArrivals, isNew, classes, h, present } from "./dom.js";
 import { playerTint } from "./format.js";
 
 describe("h", () => {

@@ -141,7 +141,8 @@ describe("seating", () => {
     const { room, simulation } = seatBots(3);
     const ids = simulation.playerIds;
     expect(ids.size).toBe(3);
-    for (const player of room.state.players) expect(ids.has(player.id)).toBe(true);
+    for (const player of room.state.players)
+      expect(ids.has(player.id)).toBe(true);
   });
 
   it("never seats more bots than it has names for", () => {

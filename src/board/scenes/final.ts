@@ -159,7 +159,9 @@ function renderReveal(view: ClientView): HTMLElement {
   const turning = isNew("reveal-spotlight", written.spotlightPlayerId);
   const field = written.revealOrder
     .map((id) => view.players.find((player) => player.id === id))
-    .filter((player): player is ClientView["players"][number] => Boolean(player));
+    .filter((player): player is ClientView["players"][number] =>
+      Boolean(player),
+    );
 
   const cards = h(
     "div",

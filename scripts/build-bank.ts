@@ -35,7 +35,10 @@ const DROPPED = resolve(ROOT, "questions", "dropped.json");
  * one question. Hashing the clue means a rebuild keeps its homework.
  */
 function clueId(categoryId: string, clue: string): string {
-  const digest = createHash("sha1").update(clue.trim()).digest("hex").slice(0, 8);
+  const digest = createHash("sha1")
+    .update(clue.trim())
+    .digest("hex")
+    .slice(0, 8);
   return `${categoryId}-${digest}`;
 }
 
@@ -304,7 +307,8 @@ function buildCategory(raw: unknown, file: string): BankCategory | null {
         answer: entry.answer,
         // Clamped because the board has five rows; the generator spreads
         // whatever it is given across them in difficulty order.
-        level: Math.min(5, Math.max(1, Math.round(entry.level))) as 1 | 2 | 3 | 4 | 5,
+        level: Math.min(5, Math.max(1, Math.round(entry.level))) as
+          1 | 2 | 3 | 4 | 5,
         ...(wasVerified !== undefined ? { verified: wasVerified } : {}),
       };
     });

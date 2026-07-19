@@ -19,7 +19,11 @@
  * unit-testable without a single timer.
  */
 
-import { revealOrder, type Action, type GameState } from "../src/shared/rules.js";
+import {
+  revealOrder,
+  type Action,
+  type GameState,
+} from "../src/shared/rules.js";
 
 /**
  * How long the room sits on something before moving itself on.

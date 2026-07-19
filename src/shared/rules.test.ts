@@ -886,7 +886,11 @@ describe("Final Jeopardy!", () => {
       { type: "submitWager", playerId: "a", amount: 100 },
       { type: "revealWrittenClue" },
       { type: "startWriting" },
-      { type: "submitWrittenResponse", playerId: "b", response: "what is nope" },
+      {
+        type: "submitWrittenResponse",
+        playerId: "b",
+        response: "what is nope",
+      },
     );
     expect(state.writtenResponses["b"]).toBeUndefined();
   });
@@ -1034,7 +1038,11 @@ describe("the category showcase", () => {
   });
 
   it("lets the host skip out of a showcase already under way", () => {
-    let state = run(opened(), { type: "advanceIntro" }, { type: "advanceIntro" });
+    let state = run(
+      opened(),
+      { type: "advanceIntro" },
+      { type: "advanceIntro" },
+    );
     expect(state.phase).toBe("categoryReveal");
     state = reduce(state, { type: "skipReveal" });
     expect(state.phase).toBe("board");
@@ -1314,7 +1322,8 @@ describe("the early-press handicap", () => {
 
   it("hands a step back for every quiet stretch, so it is a rate and not a tally", () => {
     let tally = NO_EARLY_PRESSES;
-    for (let i = 0; i < 4; i += 1) tally = applyEarlyPress(tally, 1_000 + i * 50);
+    for (let i = 0; i < 4; i += 1)
+      tally = applyEarlyPress(tally, 1_000 + i * 50);
     expect(tally.penaltyMs).toBe(EARLY_PRESS_PENALTY_MS * 3);
 
     // Stop pressing, and the next press is free *and* refunds a step.
@@ -1363,10 +1372,10 @@ describe("the clock on choosing a square", () => {
    * not what this is for.
    */
   it("does not run when nobody holds the board", () => {
-    const state = run(
-      seated([player("a", 0)]),
-      { type: "backToBoard", at: 50_000 },
-    );
+    const state = run(seated([player("a", 0)]), {
+      type: "backToBoard",
+      at: 50_000,
+    });
     expect(state.controlPlayerId).toBeNull();
     expect(state.pickDueAt).toBeNull();
   });
@@ -1402,9 +1411,9 @@ describe("the clock on choosing a square", () => {
     state = run(state, { type: "backToBoard", at: 50_000 });
     const before = state;
     // Otherwise a room of one would roll the clock forever.
-    expect(run(state, { type: "passPick", nextPickerId: "a", at: 60_000 })).toBe(
-      before,
-    );
+    expect(
+      run(state, { type: "passPick", nextPickerId: "a", at: 60_000 }),
+    ).toBe(before);
   });
 
   /*
@@ -1652,9 +1661,9 @@ describe("ringing in behind somebody who is already answering", () => {
       { type: "resolveBuzz" },
     );
     expect(locked.lockedOutPlayerIds).toContain("a");
-    expect(reduce(locked, { type: "buzz", playerId: "a", offsetMs: 2_000 })).toBe(
-      locked,
-    );
+    expect(
+      reduce(locked, { type: "buzz", playerId: "a", offsetMs: 2_000 }),
+    ).toBe(locked);
   });
 
   it("stops once the answer is up", () => {
