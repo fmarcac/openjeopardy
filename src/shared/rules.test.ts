@@ -10,7 +10,6 @@ import {
   EARLY_PRESS_PENALTY_MS,
   MAX_EARLY_PENALTY_MS,
   NO_EARLY_PRESSES,
-  FINAL_THINK_MS,
   revealOrder,
   dailyDoubleWagerBounds,
   finalWagerBounds,
