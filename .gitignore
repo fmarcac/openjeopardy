@@ -21,3 +21,8 @@ session/
 # committed; these are transient and change on every read.
 questions/bank.db-wal
 questions/bank.db-shm
+
+# Fact-check working files. The batches are regenerable from the bank and the
+# per-run logs are noise; the verdicts and rejections are kept.
+questions/verify/batch-*.json
+questions/verify/*.log

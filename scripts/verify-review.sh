@@ -15,9 +15,22 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERIFY_DIR="$ROOT/questions/verify"
 PARALLEL="${1:-4}"
 MODEL="${REVIEWER_B_MODEL:-default}"
+# Dated at run time: a checker told the wrong date will pass stale claims.
+TODAY="$(date +"%-d %B %Y")"
 
 if ! command -v reviewerB >/dev/null; then
   echo "reviewerB is not on PATH" >&2
+  exit 1
+fi
+
+# ReviewerB can read anything in its working directory, and it will: a previous run
+# was caught reading ReviewerA's completed verdicts for the batch it was checking.
+# Two models that can see each other's answers are one model with extra steps.
+STRAY=$(find "$VERIFY_DIR" -name 'verdict-[0-9]*.json' -o -name 'archive' -type d 2>/dev/null)
+if [ -n "$STRAY" ]; then
+  echo "Refusing to run: the other checker's verdicts are visible to ReviewerB." >&2
+  echo "$STRAY" >&2
+  echo "Move them out of $VERIFY_DIR first (ReviewerA's belong in questions/verdicts-reviewerA/)." >&2
   exit 1
 fi
 
@@ -44,16 +57,16 @@ check_one() {
   prompt=$(cat <<PROMPT
 You are fact-checking trivia questions for a quiz game. Be strict and sceptical: a wrong question ruins a game night, so letting a doubtful claim through is worse than rejecting a sound one.
 
-Read questions/verify/$file. It holds up to 140 claims, each with an "id", a "category", a "clue" (a Croatian statement) and an "answer" (the expected response, in Croatian question form).
+Read questions/verify/$file. It holds up to 40 claims, each with an "id", a "category", a "clue" (a Croatian statement) and an "answer" (the expected response, in Croatian question form).
 
 For each claim decide whether the clue is factually true AND the answer is the correct, unambiguous response.
 
-Today is 18 July 2026. A claim must be true AS OF TODAY, not merely true when written. Use web search for anything involving a date, a number, a superlative, a record, a "first", a person's role or title, or anything that could have changed - and for anything you are less than certain about. Settled textbook material (chemical symbols, mythology, who wrote which classic, basic geometry) you may judge from knowledge.
+Today is $TODAY. A claim must be true AS OF TODAY, not merely true when written. Use web search for anything involving a date, a number, a superlative, a record, a "first", a person's role or title, or anything that could have changed - and for anything you are less than certain about. Settled textbook material (chemical symbols, mythology, who wrote which classic, basic geometry) you may judge from knowledge.
 
 Verdicts:
   "correct"   - true today, answer right and unambiguous
   "incorrect" - clue false, answer wrong, or another answer fits equally well
-  "outdated"  - true once, not true as of 18 July 2026
+  "outdated"  - true once, not true as of $TODAY
   "unsure"    - could not confirm; use freely, far better than guessing "correct"
 
 Judge the FACT, not the Croatian. Never mark something incorrect over phrasing or style.
@@ -93,7 +106,7 @@ PROMPT
 }
 
 export -f check_one
-export VERIFY_DIR ROOT MODEL
+export VERIFY_DIR ROOT MODEL TODAY
 
 printf '%s\n' "${BATCHES[@]}" | xargs -P "$PARALLEL" -I{} bash -c 'check_one "$@"' _ {}
 
