@@ -54,11 +54,21 @@
   border-color: var(--go);
 }
 
+/*
+ * The correct response on top, the field turned over beneath it.
+ *
+ * `width: 100%` is load-bearing. Its parent, `.clue__body`, centres its items,
+ * which means an item is sized to its own content rather than stretched - so
+ * without this the field sized itself to the widest response it held and ran
+ * off the side of the screen. That is what was clipping answers on the right.
+ */
 .final__reveal {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1.5rem;
+  gap: clamp(0.75rem, 2vh, 1.5rem);
+  width: 100%;
+  min-width: 0;
 }
 
 /*
@@ -67,8 +77,9 @@
  * The reveal walks it one card at a time, but every card stays up: turned ones
  * keep their tick or cross, and untouched ones stay face down so the room can
  * see how much is still to come. Watching the crosses accumulate while two
- * players are still hidden is the tension the round is for - and none of it
- * works if the correct response is already up, which is why it now lands last.
+ * players are still face down is the tension the round is for, and it works
+ * because the correct response is up: the room can judge each card as it turns
+ * instead of waiting to be told at the end.
  */
 .reveal-field {
   display: flex;
@@ -77,6 +88,8 @@
   justify-content: center;
   gap: clamp(0.5rem, 1.2vw, 1.25rem);
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 /*
@@ -87,9 +100,17 @@
  * the one place in the whole game that isn't set in the board's typography -
  * it's a marker on glass, and it writes itself on before the ruling lands.
  */
+/*
+ * A card is sized by how many are beside it, not by a fixed ceiling.
+ *
+ * The old 26rem cap was set for a field of three, so a Daily Double played by
+ * one person got a narrow column with a long answer crammed into it - the box
+ * was too small rather than the type too big. Growing to the row means one card
+ * takes the width it needs and three still share it.
+ */
 .reveal-card {
-  flex: 1 1 14rem;
-  max-width: 26rem;
+  flex: 1 1 16rem;
+  max-width: min(100%, 42rem);
   /* Without this a long response refuses to shrink and pushes the row wide. */
   min-width: 0;
   display: grid;
@@ -125,11 +146,14 @@
 .reveal-card__response {
   font-family: var(--font-hand);
   font-weight: 600;
-  font-size: clamp(1.3rem, 2.8vw, 3rem);
+  font-size: clamp(1.2rem, 2.2vw, 2.6rem);
   line-height: 1.15;
   color: var(--parchment);
   text-align: center;
+  /* A single unbroken word longer than the card must break rather than spill. */
   overflow-wrap: anywhere;
+  hyphens: auto;
+  max-width: 100%;
 }
 
 /*
@@ -143,7 +167,7 @@
  * others were written on already, when it was their turn.
  */
 .reveal-card--spotlit .reveal-card__response {
-  font-size: clamp(1.7rem, 4vw, 4.2rem);
+  font-size: clamp(1.5rem, 3.2vw, 3.6rem);
   animation: write-on 700ms var(--ease-out) both;
 }
 

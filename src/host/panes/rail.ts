@@ -108,6 +108,19 @@ export function renderRail(cockpit: Cockpit): HTMLElement {
     h("div", { class: "room-code", text: view.roomCode }),
     hint(view.joinUrl),
     ...renderAutoToggle(cockpit),
+    /*
+     * The bindings, written down.
+     *
+     * A controller has no labels on it and the host is standing at a television
+     * rather than reading a manual. Four lines on the one column that is always
+     * on screen is cheaper than anybody having to remember which bumper is
+     * which mid-clue.
+     */
+    eyebrow("Controller"),
+    h("div", { class: "hint", html: "<kbd>LB</kbd> correct &nbsp; <kbd>RB</kbd> wrong" }),
+    h("div", { class: "hint", html: "<kbd>A</kbd> pick / carry on" }),
+    h("div", { class: "hint", html: "<kbd>B</kbd> nobody got it &nbsp; <kbd>Y</kbd> show answer" }),
+    h("div", { class: "hint", html: "<kbd>D-pad</kbd> move around the board" }),
     eyebrow("Theme"),
     renderThemeToggle(),
   );

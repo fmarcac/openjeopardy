@@ -13,7 +13,7 @@ import { money } from "../../client/format.js";
 import { eyebrow } from "../ui.js";
 import type { Cockpit } from "../ui.js";
 
-export function renderPicker({ view, act }: Cockpit): HTMLElement {
+export function renderPicker({ view, act, selection }: Cockpit): HTMLElement {
   const board = view.board;
   if (!board) return h("div");
 
@@ -30,7 +30,7 @@ export function renderPicker({ view, act }: Cockpit): HTMLElement {
   }
 
   for (let row = 0; row < rows; row += 1) {
-    for (const category of board.categories) {
+    for (const [column, category] of board.categories.entries()) {
       const tile = category.tiles[row];
       if (!tile) continue;
       picker.append(
@@ -38,6 +38,11 @@ export function renderPicker({ view, act }: Cockpit): HTMLElement {
           class: [
             "picker__cell",
             tile.dailyDouble && !tile.played && "picker__cell--dd",
+            // Where a controller's D-pad is pointing. Only drawn once a pad has
+            // actually moved it, so a mouse-and-keyboard host never sees it.
+            selection?.column === column &&
+              selection?.row === row &&
+              "picker__cell--selected",
           ],
           text: tile.played ? "" : money(tile.value),
           disabled: tile.played,

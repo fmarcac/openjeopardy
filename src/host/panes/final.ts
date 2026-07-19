@@ -2,6 +2,10 @@
 
 import { h } from "../../client/dom.js";
 import { money } from "../../client/format.js";
+import {
+  dailyDoubleWagerBounds,
+  finalWagerBounds,
+} from "../../shared/rules.js";
 import type { ClientView } from "../../shared/views.js";
 import {
   carryOn,
@@ -53,6 +57,23 @@ function waitingOn(
     { class: "wager-list" },
     ...field.map((player) => hint(describe(player))),
   );
+}
+
+/**
+ * The most a player may actually bet, by the same rule the reducer applies.
+ *
+ * Not their score. On a Daily Double the ceiling is the *higher* of their score
+ * and the board's top value - which is the real rule, and the whole reason
+ * somebody on $400 can bet $600 - so printing their score beside the wager read
+ * as a bug in the game when it was a bug in the label. Computed from the same
+ * two functions the reducer clamps with, so the two can never disagree.
+ */
+function wagerCeiling(view: ClientView, score: number): number {
+  if (view.written?.kind === "final") return finalWagerBounds(score).max;
+  const values = (view.board?.categories ?? []).flatMap((category) =>
+    category.tiles.map((tile) => tile.value),
+  );
+  return dailyDoubleWagerBounds(score, Math.max(0, ...values)).max;
 }
 
 /** A wager the host types on somebody's behalf. Enter submits, same as a phone. */
@@ -132,7 +153,7 @@ export function renderWritten(cockpit: Cockpit): HTMLElement {
       waitingOn(
         field,
         (player) =>
-          `${player.name} - ${player.hasWagered ? money(player.wager ?? 0) : "still wagering"} (max ${money(player.score)})`,
+          `${player.name} - ${player.hasWagered ? money(player.wager ?? 0) : "still wagering"} (max ${money(wagerCeiling(view, player.score))})`,
       ),
       // A player without a phone in their hand - or one who would rather say it
       // out loud - still has to be able to wager. This is that door, and it is

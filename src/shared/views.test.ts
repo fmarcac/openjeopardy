@@ -349,28 +349,24 @@ describe("Final Jeopardy! projection", () => {
   });
 
   /*
-   * The correct response is the last thing the room sees, not the first.
-   *
-   * It used to go up the moment the reveal started, which made it public before
-   * a single card was turned and left the round as arithmetic. The board only
-   * earns it once every response has been ruled on.
+   * The correct response goes up when the reveal starts and stays up, so the
+   * room can judge each card as it turns. Never before that: not while the
+   * field is still writing, and not while a wager is owed.
    */
-  it("keeps the final answer from the board until every response is ruled on", () => {
+  it("keeps the final answer from the board until the reveal begins", () => {
     const clue = atFinalClue();
     expect(boardView(clue).written).not.toHaveProperty("answer");
+    expect(boardView(clue).written?.answerShown).toBe(false);
+    // The host has it throughout - they are the one ruling on it.
     expect(hostView(clue).written?.answer).toBe("The final answer");
 
     let state = reduce(clue, { type: "beginWrittenReveal" });
-    expect(boardView(state).written).not.toHaveProperty("answer");
-
-    // First of two revealed: still not.
-    state = reduce(state, { type: "judgeWritten", correct: true });
-    expect(boardView(state).written).not.toHaveProperty("answer");
-    expect(boardView(state).written?.answerShown).toBe(false);
-
-    state = reduce(state, { type: "judgeWritten", correct: true });
     expect(boardView(state).written?.answer).toBe("The final answer");
     expect(boardView(state).written?.answerShown).toBe(true);
+
+    // And it stays up for every card, rather than arriving after the reaction.
+    state = reduce(state, { type: "judgeWritten", correct: true });
+    expect(boardView(state).written?.answer).toBe("The final answer");
   });
 
   it("never sends the final answer to a phone, even at the podium", () => {

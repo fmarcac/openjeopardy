@@ -8,31 +8,35 @@
 
 import type { HostAction } from "../shared/protocol.js";
 import type { ClientView } from "../shared/views.js";
-import { canJudge, canOpenBuzzers } from "./selectors.js";
+import {
+  canJudge,
+  canJudgeWritten,
+  canRevealAnswer,
+  nextBeat,
+} from "./selectors.js";
 
 /**
- * Space is context-sensitive: whatever the obvious next beat is. It is the one
- * key a host uses without looking, so it must always mean "carry on".
+ * Space is whatever the obvious next beat is - the one key a host uses without
+ * looking, so it must always mean "carry on". Resolved by `nextBeat`, the same
+ * function the gamepad's A button and the primary button on screen go through,
+ * so the three can never mean different things.
  */
-function onSpace(view: ClientView): HostAction | null {
-  if (view.phase === "clue" && view.buzzArming) return { type: "openBuzzersNow" };
-  if (canOpenBuzzers(view)) return { type: "openBuzzers" };
-  if (view.phase === "clueResolved") return { type: "backToBoard" };
-  if (view.phase === "intro" || view.phase === "categoryReveal")
-    return { type: "advanceIntro" };
-  return null;
-}
-
 function actionFor(key: string, view: ClientView): HostAction | null {
   switch (key) {
     case " ":
-      return onSpace(view);
+      return nextBeat(view);
+    // A ruling is a different action in a written round than on a buzzed-in
+    // clue, and sending the wrong one is a silent no-op.
     case "y":
-      return canJudge(view) ? { type: "judge", correct: true } : null;
+      if (canJudge(view)) return { type: "judge", correct: true };
+      if (canJudgeWritten(view)) return { type: "judgeWritten", correct: true };
+      return null;
     case "n":
-      return canJudge(view) ? { type: "judge", correct: false } : null;
+      if (canJudge(view)) return { type: "judge", correct: false };
+      if (canJudgeWritten(view)) return { type: "judgeWritten", correct: false };
+      return null;
     case "r":
-      return view.phase === "clue" ? { type: "revealAnswer" } : null;
+      return canRevealAnswer(view) ? { type: "revealAnswer" } : null;
     default:
       return null;
   }

@@ -128,14 +128,14 @@ export function renderWritten(
 }
 
 /**
- * The reveal: every player's handwriting first, and the correct response last.
+ * The reveal: the correct response, and then the field turned over under it.
  *
- * The order is the whole point. The answer used to sit above the cards for the
- * entire round, so it was public before a single one was turned over and the
- * only thing left to watch was arithmetic. Now the field is walked one at a
- * time - each card turned, ruled on, and left on screen with its tick or cross
- * - and the correct response lands once, at the end, when there is nobody left
- * to reveal.
+ * The answer goes up the moment the reveal starts and stays there, because the
+ * room is being asked to judge along - a card turns and everybody can see at
+ * once whether it was right. It is also what the show does, for the same
+ * reason. The cards themselves are walked one at a time and every one stays on
+ * screen with its tick or cross, so the crosses accumulate while players are
+ * still face down.
  */
 function renderReveal(view: ClientView): HTMLElement {
   const written = view.written!;
@@ -191,19 +191,17 @@ function renderReveal(view: ClientView): HTMLElement {
     }),
   );
 
-  const done = h("div", { class: "final__reveal" }, cards);
-
-  // Everybody has been ruled on: the beat the round has been building to.
-  if (written.answerShown) {
-    done.append(
-      h(
-        "div",
-        { class: "winner" },
-        h("div", { class: "winner__label", text: "The correct response" }),
-        h("div", { class: "clue__answer", text: written.answer ?? "" }),
-      ),
-    );
-  }
-
-  return done;
+  return h(
+    "div",
+    { class: "final__reveal" },
+    written.answerShown
+      ? h(
+          "div",
+          { class: "winner" },
+          h("div", { class: "winner__label", text: "The correct response" }),
+          h("div", { class: "clue__answer", text: written.answer ?? "" }),
+        )
+      : null,
+    cards,
+  );
 }

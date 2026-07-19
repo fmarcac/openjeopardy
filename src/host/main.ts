@@ -35,6 +35,7 @@ import type { ClientView } from "../shared/views.js";
 import { renderPlayers } from "./panes/players.js";
 import { renderRail } from "./panes/rail.js";
 import { renderStage } from "./panes/stage.js";
+import { installGamepad } from "./gamepad.js";
 import { installShortcuts } from "./shortcuts.js";
 import type { Cockpit } from "./ui.js";
 
@@ -65,8 +66,47 @@ async function loadFile(file: File): Promise<void> {
   }
 }
 
+/*
+ * Where a controller's D-pad is pointing on the board.
+ *
+ * Null until a pad actually moves it, so a host on a mouse and keyboard never
+ * sees a highlight they did not ask for. Cleared whenever the board changes
+ * underneath it - a selection left pointing at a square that has since been
+ * played is worse than no selection at all.
+ */
+let selection: { column: number; row: number } | null = null;
+
+/** Move the selection, clamped to the board, skipping nothing. */
+function moveSelection(dx: number, dy: number): void {
+  const board = cockpit.view?.board;
+  if (!board) return;
+  const columns = board.categories.length;
+  const rows = board.categories[0]?.tiles.length ?? 0;
+  if (columns === 0 || rows === 0) return;
+
+  // The first nudge lands on the top-left rather than moving from nowhere.
+  const from = selection ?? { column: 0, row: 0 };
+  selection = selection
+    ? {
+        column: Math.min(columns - 1, Math.max(0, from.column + dx)),
+        row: Math.min(rows - 1, Math.max(0, from.row + dy)),
+      }
+    : from;
+  cockpit.refresh();
+}
+
+/** Pick the selected square. False if there is nothing there to pick. */
+function pickSelection(): boolean {
+  const board = cockpit.view?.board;
+  if (!board || !selection) return false;
+  const tile = board.categories[selection.column]?.tiles[selection.row];
+  if (!tile || tile.played) return false;
+  act({ type: "pickClue", clueId: tile.id });
+  return true;
+}
+
 function render(view: ClientView, context: RenderContext): Node {
-  const panes: Cockpit = { view, context, act };
+  const panes: Cockpit = { view, context, act, selection };
   const frame = document.createDocumentFragment();
   frame.append(
     renderRail(panes),
@@ -79,8 +119,15 @@ function render(view: ClientView, context: RenderContext): Node {
 const cockpit = mountSurface({
   surface: "host",
   root,
-  signature: (view) => `${viewSignature(view)}|${notice}`,
+  signature: (view) =>
+    `${viewSignature(view)}|${notice}|${selection?.column}:${selection?.row}`,
   render,
+  onView: (next, previous) => {
+    // A selection pointing at a square that has since been played, or at a
+    // board that no longer exists, is worse than none at all.
+    if (next.phase !== "board" || next.roundIndex !== previous?.roundIndex)
+      selection = null;
+  },
   onError: (message, { refresh }) => {
     notice = message;
     refresh();
@@ -88,3 +135,9 @@ const cockpit = mountSurface({
 });
 
 installShortcuts(() => cockpit.view, act);
+installGamepad({
+  view: () => cockpit.view,
+  act,
+  moveSelection,
+  pickSelection,
+});

@@ -52,6 +52,9 @@
   place-items: center;
   gap: clamp(1rem, 2.5vw, 2.5rem);
   min-height: 0;
+  /* Grid items default to a min size of their content, which is what lets a
+     long word push a child wider than the screen. */
+  min-width: 0;
 }
 
 .clue__text {

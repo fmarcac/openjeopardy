@@ -351,3 +351,17 @@ kbd {
     margin-top: 1rem;
   }
 }
+
+/*
+ * Where a controller is pointing.
+ *
+ * An outline rather than a fill: the cell already carries meaning in its
+ * background - played, or hiding a Daily Double - and a highlight that replaced
+ * it would hide the thing the host is choosing by. Drawn outside the border box
+ * so it does not move the grid by a pixel as it travels.
+ */
+.picker__cell--selected {
+  outline: 3px solid var(--accent-text);
+  outline-offset: -3px;
+  z-index: 1;
+}

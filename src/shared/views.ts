@@ -137,7 +137,7 @@ export interface WrittenView {
   readonly revealOrder: readonly string[];
   /** Whoever is being revealed right now. Null once the field is exhausted. */
   readonly spotlightPlayerId: string | null;
-  /** The correct response is up: the reveal is done and the room is looking at it. */
+  /** The correct response is on the board, for the room to judge along with. */
   readonly answerShown: boolean;
 }
 
@@ -455,9 +455,6 @@ function projectWritten(state: GameState, surface: Surface): WrittenView | null 
   const order = revealOrder(state);
   const revealing =
     state.phase === "finalReveal" || state.phase === "dailyDoubleReveal";
-  // Nobody left to spotlight: every response has been ruled on, and this is the
-  // beat the correct response belongs to.
-  const finished = revealing && state.revealCount >= order.length;
 
   // The clue itself appears on phones too - players type their response there,
   // and glancing between a phone and a screen for thirty seconds is a bad
@@ -472,16 +469,21 @@ function projectWritten(state: GameState, surface: Surface): WrittenView | null 
     (!wagering && (surface === "board" || surface === "buzz"));
 
   /*
-   * The correct response is the last thing the room sees, not the first.
+   * The correct response goes up when the reveal starts, and stays up.
    *
-   * It used to sit above the reveal for the whole of Final, which meant the
-   * answer was public before a single player's card was turned over and the
-   * only thing left to watch was arithmetic. Now the board earns it: every
-   * response is shown and ruled on, and the answer lands once at the end.
+   * The room is being asked to judge along - a card is turned, and the whole
+   * point is that everybody can see at once whether it was right. Holding the
+   * answer back until the end turned that into three rulings nobody could
+   * follow, then an answer arriving after the reaction it was meant to cause.
+   * This is also what the show does, and for the same reason.
    *
-   * The host is the exception and always has it - they are the one ruling.
+   * Never before the reveal, though: not while the field is still writing, and
+   * not while a wager is owed. The host is the exception throughout - they are
+   * the one ruling on it.
    */
-  const showAnswer = surface === "host" || (surface === "board" && (finished || state.phase === "podium"));
+  const showAnswer =
+    surface === "host" ||
+    (surface === "board" && (revealing || state.phase === "podium"));
 
   return {
     kind,

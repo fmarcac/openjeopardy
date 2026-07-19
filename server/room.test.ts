@@ -689,8 +689,9 @@ describe("a Daily Double, over the wire", () => {
     host.send({ type: "host", action: { type: "beginWrittenReveal" } });
     await settle();
     expect(host.view.phase).toBe("dailyDoubleReveal");
-    // The room sees what was written before it is told what was right.
-    expect(board.view.written?.answer).toBeUndefined();
+    // The correct response is up so the room can judge along, and so is what
+    // the player actually wrote.
+    expect(board.view.written?.answer).toBeTruthy();
     expect(
       board.view.players.find((player) => player.name === "Priya")
         ?.finalResponse,
@@ -702,9 +703,7 @@ describe("a Daily Double, over the wire", () => {
     });
     await settle();
 
-    // Everyone ruled on: now, and only now, the correct response.
     expect(board.view.written?.answerShown).toBe(true);
-    expect(board.view.written?.answer).toBeTruthy();
     expect(host.view.players[0]?.score).toBe(400);
 
     // One click back to the board: the answer was just on screen, so there is

@@ -12,11 +12,19 @@ import type { RenderContext } from "../client/surface.js";
 import type { ClientView } from "../shared/views.js";
 
 /** What every pane is handed: the room, the clock, and a way to act on it. */
+/** Where a controller's D-pad is pointing on the board, if one is in use. */
+export interface BoardSelection {
+  readonly column: number;
+  readonly row: number;
+}
+
 export interface Cockpit {
   readonly view: ClientView;
   readonly context: RenderContext;
   /** Dispatch a host intent. Clears any error notice on the way. */
   act(action: HostAction): void;
+  /** Null until a controller moves it - a mouse host never sees a highlight. */
+  readonly selection: BoardSelection | null;
 }
 
 /** A section label. */
