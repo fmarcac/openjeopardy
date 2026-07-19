@@ -11,13 +11,21 @@
   padding: clamp(1.5rem, 4vw, 4rem);
   background: linear-gradient(180deg, var(--board-top), var(--board-bottom));
   transform-origin: var(--origin-x, 50%) var(--origin-y, 50%);
+}
+
+.clue--enter {
   animation: clue-open var(--dur-flip) var(--ease-settle);
 }
 
-/* Already on screen: re-rendering must not replay the zoom. */
-.clue--settled {
-  animation: none;
-}
+/*
+ * The entrance is opt-in.
+ *
+ * `--enter` is applied only to a clue the board has not drawn before (see
+ * `arrivals` in `client/dom.ts`). The board rebuilds its DOM on every state
+ * push, so an animation left on the base class replays whenever anybody buzzes.
+ * Opting in rather than out means a missing modifier is a still frame, which is
+ * the harmless direction to be wrong in.
+ */
 
 @keyframes clue-open {
   from {
@@ -70,14 +78,8 @@
   max-width: 20ch;
 }
 
-/*
- * The clue arrives after the panel it grew out of has settled.
- *
- * Gated on `:not(.clue--settled)` for the same reason the zoom is: the board
- * rebuilds its DOM on every state push, so an ungated entrance would re-run the
- * text the instant somebody buzzes.
- */
-.clue:not(.clue--settled) .clue__text {
+/* The clue text arrives after the panel it grew out of has settled. */
+.clue--enter .clue__text {
   animation: clue-text-in 420ms var(--ease-out) 160ms backwards;
 }
 
@@ -88,7 +90,7 @@
   }
 }
 
-.clue:not(.clue--settled) .clue__meta {
+.clue--enter .clue__meta {
   animation: rise 340ms var(--ease-out) 80ms backwards;
 }
 
@@ -148,7 +150,11 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 0.5rem;
-  animation: rise 300ms var(--ease-out);
+}
+
+/* Only the chip that just landed. The strip is rebuilt on every buzz. */
+.race__chip--enter {
+  animation: rise 300ms var(--ease-out) backwards;
 }
 
 .race__chip {
@@ -194,6 +200,9 @@
   text-transform: uppercase;
   color: var(--player-color, var(--gold-bright));
   text-shadow: var(--shadow-hard);
+}
+
+.clue__answering--enter {
   animation: slam 260ms var(--ease-settle);
 }
 
@@ -317,12 +326,11 @@
       transparent 2rem 4rem
     ),
     linear-gradient(160deg, #1a1fe0, #05086b);
-  animation: dd-in 420ms var(--ease-settle);
 }
 
-/* Already on screen: a player buying in must not replay the whole card. */
-.daily-double--settled {
-  animation: none;
+/* Once, when the square is uncovered - not again on every buy-in. */
+.daily-double--enter {
+  animation: dd-in 420ms var(--ease-settle);
 }
 
 @keyframes dd-in {
@@ -352,7 +360,7 @@
 }
 
 /* Each name animates itself in as it lands; the ones already there do not. */
-.daily-double__name {
+.daily-double__name--enter {
   animation: rise 320ms var(--ease-settle) backwards;
 }
 

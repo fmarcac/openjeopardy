@@ -276,8 +276,13 @@ describe("the clock on choosing a square", () => {
    * The pick sits on a player's phone, so the night can stop because somebody
    * put theirs down. Running out picks for them - a nudge, not a forfeit.
    */
-  it("chooses for a player who runs out of time", async () => {
+  it("rolls the board on when a player runs out of time", async () => {
     const { host, phone } = await setUpGame();
+    // A second phone, so there is somebody to roll on to.
+    const other = new TestClient();
+    await other.open();
+    other.send({ type: "hello", surface: "buzz", name: "Ivan" });
+    await settle();
     host.send({ type: "host", action: { type: "pickClue", clueId: "r0c0q0" } });
     openBuzzers(host);
     await settle();
@@ -296,9 +301,15 @@ describe("the clock on choosing a square", () => {
     expect(due! - Date.now()).toBeGreaterThan(8_000);
 
     // Sit on their hands for the whole window.
+    const heldIt = phone.playerId;
     await settle(PICK_WINDOW_MS + 400);
-    expect(host.view.phase).toBe("clue");
-    expect(host.view.clue?.id).toBeTruthy();
+
+    // Rolled on to somebody else rather than a square being chosen for them.
+    expect(host.view.phase).toBe("board");
+    const holder = host.view.players.find((player) => player.hasControl);
+    expect(holder?.id).not.toBe(heldIt);
+    // With a clock of their own, not the remains of the last one.
+    expect(host.view.pickDueAt! - Date.now()).toBeGreaterThan(8_000);
   }, 20_000);
 
   /*
@@ -310,6 +321,42 @@ describe("the clock on choosing a square", () => {
     expect(host.view.players.some((player) => player.hasControl)).toBe(true);
     expect(host.view.pickDueAt).not.toBeNull();
   });
+});
+
+describe("the writing clock's sting", () => {
+  /*
+   * The reveal starts by itself when the last response lands, which is not the
+   * route that used to clear this timer - so it outlived the writing phase and
+   * fired "time up" over the top of the reveal. The room got told it had run
+   * out of time after everybody had already answered.
+   */
+  it("starts the reveal on the last answer without a sting", async () => {
+    const { board, host, phone } = await setUpGame();
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c2q4" } });
+    await settle();
+    host.send({ type: "host", action: { type: "openBuzzersNow" } });
+    await settle();
+    host.send({ type: "host", action: { type: "closeBuyIn" } });
+    await settle();
+    phone.send({ type: "submitWager", amount: 100 });
+    await settle();
+    host.send({ type: "host", action: { type: "revealWrittenClue" } });
+    await settle();
+
+    board.events.length = 0;
+    // The only player writes, which starts the reveal on its own.
+    phone.send({ type: "submitWrittenResponse", response: "What is Zagreb?" });
+    await settle();
+    expect(host.view.phase).toBe("dailyDoubleReveal");
+
+    // Nothing fires as the reveal begins. This does *not* reach the original
+    // deadline - that is twenty-five seconds away, and waiting it out would put
+    // half a minute on every CI run - so it catches an immediate sting but not
+    // a stale timer. The clear itself is one line in `afterTransition`, keyed
+    // on leaving the writing phase rather than on the route taken out of it.
+    await settle(1_500);
+    expect(board.events).not.toContain("timeUp");
+  }, 20_000);
 });
 
 describe("permissions", () => {

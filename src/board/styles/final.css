@@ -113,6 +113,16 @@
   max-width: min(100%, 42rem);
   /* Without this a long response refuses to shrink and pushes the row wide. */
   min-width: 0;
+  /*
+   * The handwriting is sized against *this card*, not the screen.
+   *
+   * That was the whole bug, and why three goes at picking a smaller `vw` number
+   * never fixed it: a card in a row of three is about a third of the viewport,
+   * so any `vw`-based size is roughly three times too big inside it, and the
+   * error grows with the size of the field. `cqi` is a percentage of this
+   * container's width, so the same rule fits one card or five.
+   */
+  container-type: inline-size;
   display: grid;
   gap: 0.5rem;
   justify-items: center;
@@ -126,7 +136,7 @@
 .reveal-card__name {
   font-family: var(--font-board);
   font-weight: 700;
-  font-size: clamp(1.2rem, 2.4vw, 2.4rem);
+  font-size: clamp(0.9rem, 8cqi, 1.8rem);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--player-color, var(--parchment));
@@ -146,7 +156,7 @@
 .reveal-card__response {
   font-family: var(--font-hand);
   font-weight: 600;
-  font-size: clamp(1rem, 1.5vw, 1.8rem);
+  font-size: clamp(0.9rem, 11cqi, 2.4rem);
   line-height: 1.2;
   color: var(--parchment);
   text-align: center;
@@ -156,18 +166,21 @@
   max-width: 100%;
 }
 
-/*
- * Only the card being turned right now writes itself on.
- *
- * The board rebuilds its DOM on every state push, and a CSS animation on an
- * element that was just recreated starts again from the beginning. So putting
- * the write-on on every card meant that revealing the third player replayed the
- * first two - three hands writing at once, every time, which reads as a glitch
- * rather than a reveal. Scoping it to the spotlight is also just true: the
- * others were written on already, when it was their turn.
- */
+/* The card being turned right now carries the room, so it gets the size. */
 .reveal-card--spotlit .reveal-card__response {
-  font-size: clamp(1.15rem, 2.1vw, 2.5rem);
+  font-size: clamp(1.1rem, 14cqi, 3.2rem);
+}
+
+/*
+ * The pen moves once, when the spotlight reaches this card.
+ *
+ * `--enter` is applied only when the spotlight has just moved (see `arrivals`
+ * in `client/dom.ts`). Left on the base class it replayed for every card on
+ * every state push - three hands writing at once, which reads as a glitch
+ * rather than a reveal; left on `--spotlit` it still replayed whenever a score
+ * changed while a card was up.
+ */
+.reveal-card__response--enter {
   animation: write-on 700ms var(--ease-out) both;
 }
 
@@ -222,7 +235,7 @@
   min-height: 1.4em;
   font-family: var(--font-board);
   font-weight: 800;
-  font-size: var(--board-name);
+  font-size: clamp(0.85rem, 7cqi, 1.6rem);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
 }
@@ -236,22 +249,22 @@
 }
 
 /*
- * Longer answers step down rather than overflowing their card.
+ * Longer answers step down again on top of that.
  *
- * Handwriting is set larger than the same text would be in a normal face, and a
- * Final response can be anything from one word to a sentence - so a single size
- * has to be chosen for the worst case and leaves everything else too small. The
- * thresholds are character counts, which is crude but reads correctly for both
- * Croatian and English.
+ * The container units make a response fit its card's *width*; these keep a long
+ * one from running out of its height. Handwriting is set larger than the same
+ * text in a normal face, and a Final response is anything from one word to a
+ * sentence - the thresholds are character counts, which is crude but reads
+ * correctly in both languages.
  */
 .reveal-card__response--small,
 .reveal-card--spotlit .reveal-card__response--small {
-  font-size: clamp(0.95rem, 1.5vw, 1.75rem);
+  font-size: clamp(0.85rem, 7cqi, 1.7rem);
 }
 
 .reveal-card__response--tiny,
 .reveal-card--spotlit .reveal-card__response--tiny {
-  font-size: clamp(0.85rem, 1.2vw, 1.4rem);
+  font-size: clamp(0.8rem, 5cqi, 1.3rem);
 }
 
 /* Somebody ran out of time. Said in words, not left as a dash to interpret. */

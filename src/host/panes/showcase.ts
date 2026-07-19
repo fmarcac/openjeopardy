@@ -11,6 +11,7 @@
 import { h } from "../../client/dom.js";
 import { money } from "../../client/format.js";
 import type { ClientView } from "../../shared/views.js";
+import { BINDINGS, hint as bindingHint } from "../input.js";
 import {
   carryOn, actions, button, eyebrow, hint, type Cockpit } from "../ui.js";
 
@@ -74,7 +75,7 @@ export function renderShowcase(cockpit: Cockpit): HTMLElement {
     ),
     h("div", {
       class: "hint",
-      html: "<kbd>space</kbd> next category",
+      html: bindingHint(BINDINGS.nextCategory),
     }),
   );
 }

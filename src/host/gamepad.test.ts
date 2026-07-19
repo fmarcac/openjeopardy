@@ -7,9 +7,10 @@
  * which from across a room looks exactly like a flat battery.
  */
 
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { actionForButton } from "./gamepad.js";
+import { BINDINGS, hint, noteInput } from "./input.js";
 import type { ClientView, MeView, PlayerView } from "../shared/views.js";
 
 /** Standard-mapping indices, repeated here so a renumbering breaks a test. */
@@ -221,5 +222,45 @@ describe("A carries on", () => {
   /** On the board, A picks the highlighted square - handled before the mapping. */
   it("has nothing of its own to do on a live board", () => {
     expect(actionForButton(A, view({ phase: "board" }))).toBeNull();
+  });
+});
+
+/**
+ * Which bindings the cockpit prints.
+ *
+ * A host on a controller is standing at a television and a host on a keyboard
+ * is sitting at the laptop; neither should have to read the other's shortcuts
+ * to find their own.
+ */
+describe("the hints follow the last device used", () => {
+  beforeEach(() => noteInput("keyboard"));
+
+  it("speaks keyboard until a controller is touched", () => {
+    expect(hint(BINDINGS.correct)).toContain("<kbd>y</kbd>");
+    noteInput("gamepad");
+    expect(hint(BINDINGS.correct)).toContain("<kbd>LB</kbd>");
+  });
+
+  it("switches back the moment a key is pressed", () => {
+    noteInput("gamepad");
+    noteInput("keyboard");
+    expect(hint(BINDINGS.reveal)).toContain("<kbd>r</kbd>");
+  });
+
+  it("joins several bindings into one line", () => {
+    const line = hint(BINDINGS.correct, BINDINGS.wrong);
+    expect(line).toBe("<kbd>y</kbd> correct · <kbd>n</kbd> wrong");
+  });
+
+  /*
+   * Written as pairs so a shortcut added to one device and forgotten on the
+   * other is a missing half here rather than a hint that quietly lies.
+   */
+  it("has both halves of every binding", () => {
+    for (const binding of Object.values(BINDINGS)) {
+      expect(binding.keyboard).toBeTruthy();
+      expect(binding.gamepad).toBeTruthy();
+      expect(binding.label).toBeTruthy();
+    }
   });
 });

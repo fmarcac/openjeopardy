@@ -11,7 +11,7 @@
  *     `+0.02s` margin does not: how quick that actually was.
  */
 
-import { animateNumber, h } from "../../client/dom.js";
+import { arrivals, animateNumber, h } from "../../client/dom.js";
 import { money, playerTint } from "../../client/format.js";
 import type { ClientView, PlayerView } from "../../shared/views.js";
 
@@ -34,18 +34,28 @@ function place(rank: number): string {
  * than being handed a winner. The fastest is marked, because "184ms" only means
  * something next to the 219ms beside it.
  */
-function renderBuzzTime(player: PlayerView): HTMLElement | null {
+function renderBuzzTime(
+  player: PlayerView,
+  fresh: boolean,
+): HTMLElement | null {
   if (player.buzzOffsetMs === null) return null;
   return h("div", {
     class: [
       "podium__buzz",
       player.buzzDeltaMs === 0 && "podium__buzz--fastest",
+      // Pops when *this* press lands. The row is rebuilt on every buzz, so
+      // without this every chip already up pops again alongside the new one.
+      fresh && "podium__buzz--enter",
     ],
     text: `${Math.round(player.buzzOffsetMs)}ms`,
   });
 }
 
-function renderPodium(player: PlayerView, ranked: boolean): HTMLElement {
+function renderPodium(
+  player: PlayerView,
+  ranked: boolean,
+  fresh: boolean,
+): HTMLElement {
   const score = h("div", {
     class: ["podium__score", player.score < 0 && "podium__score--negative"],
     text: money(player.score),
@@ -101,7 +111,7 @@ function renderPodium(player: PlayerView, ranked: boolean): HTMLElement {
   return h(
     "div",
     { class: "podium-slot", style: playerTint(player.colorIndex) },
-    renderBuzzTime(player),
+    renderBuzzTime(player, fresh),
     podium,
   );
 }
@@ -113,10 +123,21 @@ export function renderPodiums(view: ClientView): HTMLElement {
     view.phase !== "lobby" &&
     view.players.some((player) => player.score !== 0);
 
+  // Whose chip has just landed. Rebuilt on every buzz, so animating all of
+  // them meant the whole row popped again each time somebody rang in.
+  const popped = arrivals(
+    "podium-buzz",
+    view.players
+      .filter((player) => player.buzzOffsetMs !== null)
+      .map((player) => player.id),
+  );
+
   return h(
     "div",
     { class: "podiums" },
-    ...view.players.map((player) => renderPodium(player, ranked)),
+    ...view.players.map((player) =>
+      renderPodium(player, ranked, popped.has(player.id)),
+    ),
   );
 }
 

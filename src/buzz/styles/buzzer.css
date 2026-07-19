@@ -170,6 +170,10 @@
 .buzzer--open {
   color: var(--text-on-accent);
   background-color: var(--accent-bright);
+}
+
+/* The flash fires on arriving at a state, not on every rebuild while in it. */
+.buzzer--open.buzzer--enter {
   animation: go 620ms ease-out both;
 }
 
@@ -219,6 +223,11 @@
 
 .buzzer--won .buzzer__label {
   font-size: clamp(3rem, 19vmin, 9rem);
+}
+
+/* Lands once, when the turn is won. The breathing ring above is separate and
+   deliberately infinite - that one is meant to keep going. */
+.buzzer--won.buzzer--enter .buzzer__label {
   animation: your-turn-label 520ms var(--ease-settle);
 }
 
@@ -278,6 +287,11 @@
   background: rgb(4 6 31 / 0.82);
   box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.35);
   pointer-events: none;
+  /* Slides in when this player's own standing first appears. */
+  animation: none;
+}
+
+.race--enter {
   animation: race-in 260ms var(--ease-out) both;
 }
 

@@ -1,6 +1,6 @@
 /** The board itself: the grid of tiles, and whose turn it is to pick. */
 
-import { h } from "../../client/dom.js";
+import { h, isNew } from "../../client/dom.js";
 import { money, playerTint } from "../../client/format.js";
 import type { ClientView } from "../../shared/views.js";
 
@@ -132,7 +132,13 @@ export function renderOnTheClock(view: ClientView): HTMLElement {
     { class: "on-deck", style: playerTint(control.colorIndex) },
     h("span", { class: "on-deck__label", text: "Na redu je" }),
     h("span", {
-      class: "on-deck__name on-deck__name--player",
+      class: [
+        "on-deck__name",
+        "on-deck__name--player",
+        // Rises when the board changes hands, not on every push while they
+        // are still deciding - and the pick clock pushes plenty.
+        isNew("on-deck", control.id) && "on-deck__name--enter",
+      ],
       text: control.name,
     }),
   );

@@ -1,6 +1,6 @@
 /** Final Jeopardy! on the big screen: the wager, the clue, and the reveal. */
 
-import { h } from "../../client/dom.js";
+import { h, isNew } from "../../client/dom.js";
 import { playerTint } from "../../client/format.js";
 import type { RenderContext } from "../../client/surface.js";
 import { writingWindowMs } from "../../shared/protocol.js";
@@ -139,6 +139,9 @@ export function renderWritten(
  */
 function renderReveal(view: ClientView): HTMLElement {
   const written = view.written!;
+  // The pen moves once per card, when the spotlight reaches it - not again
+  // every time a score changes underneath the reveal.
+  const turning = isNew("reveal-spotlight", written.spotlightPlayerId);
   const field = written.revealOrder
     .map((id) => view.players.find((player) => player.id === id))
     .filter((player): player is ClientView["players"][number] => Boolean(player));
@@ -183,9 +186,13 @@ function renderReveal(view: ClientView): HTMLElement {
           // sentence still fits its card.
           class: [
             "reveal-card__response",
+            spotlit && turning && "reveal-card__response--enter",
             !wrote && "reveal-card__response--none",
             wrote && wrote.length > 48 && "reveal-card__response--tiny",
-            wrote && wrote.length > 24 && wrote.length <= 48 && "reveal-card__response--small",
+            wrote &&
+              wrote.length > 24 &&
+              wrote.length <= 48 &&
+              "reveal-card__response--small",
           ],
           text: wrote || "no answer",
         }),

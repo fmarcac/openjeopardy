@@ -15,6 +15,7 @@ import {
   BUZZ_WINDOW_MS,
 } from "../../shared/protocol.js";
 import type { ClientView, PlayerView } from "../../shared/views.js";
+import { BINDINGS, hint as bindingHint } from "../input.js";
 import { answeringPlayer, canJudge, canOpenBuzzers, stake } from "../selectors.js";
 import {
   carryOn,
@@ -158,7 +159,12 @@ export function renderClue({ view, context, act }: Cockpit): HTMLElement {
     ),
     h("div", {
       class: "hint",
-      html: "<kbd>space</kbd> open buzzers / skip the count / next · <kbd>y</kbd> correct · <kbd>n</kbd> wrong · <kbd>r</kbd> reveal",
+      html: bindingHint(
+        BINDINGS.openBuzzers,
+        BINDINGS.correct,
+        BINDINGS.wrong,
+        BINDINGS.reveal,
+      ),
     }),
   );
 }

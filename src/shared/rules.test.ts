@@ -1368,6 +1368,31 @@ describe("the clock on choosing a square", () => {
     expect(state.pickDueAt).toBeNull();
   });
 
+  it("rolls the board on to somebody else when it runs out", () => {
+    let state = seated([player("a", 0), player("b", 0)]);
+    state = { ...state, phase: "clueResolved", controlPlayerId: "a" };
+    state = run(state, { type: "backToBoard", at: 50_000 });
+
+    state = run(state, { type: "passPick", nextPickerId: "b", at: 60_000 });
+    expect(state.controlPlayerId).toBe("b");
+    // And they get a full clock of their own, not the remains of somebody else's.
+    expect(state.pickDueAt).toBe(60_000 + PICK_WINDOW_MS);
+    // Nothing was played on their behalf.
+    expect(state.playedClueIds).toEqual([]);
+    expect(state.phase).toBe("board");
+  });
+
+  it("will not pass the board to whoever already has it", () => {
+    let state = seated([player("a", 0), player("b", 0)]);
+    state = { ...state, phase: "clueResolved", controlPlayerId: "a" };
+    state = run(state, { type: "backToBoard", at: 50_000 });
+    const before = state;
+    // Otherwise a room of one would roll the clock forever.
+    expect(run(state, { type: "passPick", nextPickerId: "a", at: 60_000 })).toBe(
+      before,
+    );
+  });
+
   /*
    * Re-stamping on every action would hand a dawdling player a fresh ten
    * seconds each time anybody's score changed underneath them.

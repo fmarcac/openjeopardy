@@ -615,23 +615,18 @@ export class Room {
   }
 
   /**
-   * Choose a square on behalf of a player who ran out of time.
+   * Roll the board on to somebody else, because it ran out of time.
    *
    * Drawn here rather than in the reducer, which stays pure - the same shape
-   * `startGame.firstPickerId` and `backToBoard.nextPickerId` already use.
+   * `startGame.firstPickerId` and `backToBoard.nextPickerId` already use. With
+   * nobody to roll to the clock simply stops: a player alone in the room is not
+   * holding anybody up, and passing the board to themselves would spin.
    */
-  private pickForThem(): void {
+  private passTheBoard(): void {
     if (this.state.phase !== "board") return;
-    const round = this.state.game?.rounds[this.state.roundIndex];
-    if (!round) return;
-
-    const unplayed = round.categories
-      .flatMap((category) => category.clues)
-      .filter((clue) => !this.state.playedClueIds.includes(clue.id));
-    const clue = unplayed[Math.floor(Math.random() * unplayed.length)];
-    if (!clue) return;
-
-    this.handleHostAction(null, { type: "pickClue", clueId: clue.id });
+    const { nextPickerId } = this.drawNextPicker();
+    if (!nextPickerId) return;
+    this.dispatch({ type: "passPick", nextPickerId, at: Date.now() });
   }
 
   // --- Auto mode ------------------------------------------------------------
@@ -804,15 +799,15 @@ export class Room {
      * it, so a night could stop because somebody put theirs down - and the host
      * has no button for "get on with it" that would not be rude.
      *
-     * Running out picks for them rather than passing the board on. Losing your
-     * turn for being slow is a punishment; this is meant to be a nudge, and the
-     * clue you did not choose is one you would have had to play anyway.
+     * Running out rolls the board on to somebody else. Choosing a square for
+     * them instead would leave the turn with a player who is not at their
+     * phone, and the room would then wait on the same person to answer it.
      */
     if (before.pickDueAt !== after.pickDueAt) {
       this.clearTimer("pick");
       if (after.pickDueAt !== null) {
         this.setTimer("pick", Math.max(0, after.pickDueAt - Date.now()), () =>
-          this.pickForThem(),
+          this.passTheBoard(),
         );
       }
     }
@@ -871,6 +866,24 @@ export class Room {
         this.broadcastEvent({ kind: "clueOpened" });
       if (after.phase === "roundEnd") this.broadcastEvent({ kind: "roundEnd" });
       if (after.phase === "podium") this.broadcastEvent({ kind: "gameOver" });
+
+      /*
+       * Left the writing phase, so the sting that ends it must not still be
+       * armed.
+       *
+       * Cleared here rather than only in the host action that starts a reveal,
+       * because that is no longer the only way out: the reducer begins the
+       * reveal itself the moment the last response lands. The timer outlived
+       * that transition and fired "time up" over the top of the reveal, which
+       * is how a room got told it had run out of time after everybody had
+       * already answered.
+       */
+      if (
+        before.phase === "finalClue" ||
+        before.phase === "dailyDoubleClue"
+      ) {
+        this.clearTimer("finalThink");
+      }
 
       // Both written rounds get the think music and the sting that ends it -
       // off the deadline the reducer set, since Final writes for longer than a

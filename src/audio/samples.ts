@@ -34,8 +34,63 @@ export interface Playing {
 
 const SILENT: Playing = { stop() {} };
 
+/**
+ * The level every recording is brought to before anything else touches it.
+ *
+ * The five files as shipped span thirteen LUFS - the Daily Double sting is
+ * roughly four times the perceived loudness of the "correct" chime - so the
+ * gains the callers ask for were being applied on top of an unknown starting
+ * point and meant nothing. Levelling here separates the two questions: this
+ * file decides how loud a *recording* is, and `cues.ts` decides how loud a
+ * *cue* should be relative to the others.
+ *
+ * Measured as RMS, which is a crude stand-in for loudness but a good one across
+ * material this similar, and unlike an offline pass it re-measures whatever
+ * files are actually present - swap a cue for your own and it is levelled too.
+ */
+const TARGET_RMS = 0.12;
+/**
+ * How far levelling may push a file. A recording that is nearly silent should
+ * not be amplified into noise, and one that is already hot should not be
+ * squashed to nothing - past these the file is wrong, not the level.
+ */
+const MIN_LEVEL_GAIN = 0.15;
+const MAX_LEVEL_GAIN = 6;
+
+/**
+ * The loudness of a decoded buffer, 0..1.
+ *
+ * Every channel, but only every 64th frame: a thirty-second stereo bed is over
+ * two and a half million samples per channel, and the answer does not change.
+ */
+function measureRms(buffer: AudioBuffer): number {
+  const STRIDE = 64;
+  let sum = 0;
+  let count = 0;
+
+  for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
+    const data = buffer.getChannelData(channel);
+    for (let i = 0; i < data.length; i += STRIDE) {
+      const sample = data[i] ?? 0;
+      sum += sample * sample;
+      count += 1;
+    }
+  }
+
+  return count === 0 ? 0 : Math.sqrt(sum / count);
+}
+
+/** What to multiply a buffer by to bring it to `TARGET_RMS`. */
+export function levelGainFor(buffer: AudioBuffer): number {
+  const rms = measureRms(buffer);
+  if (rms <= 0) return 1;
+  return Math.min(MAX_LEVEL_GAIN, Math.max(MIN_LEVEL_GAIN, TARGET_RMS / rms));
+}
+
 export class SampleBank {
   private buffers = new Map<SampleName, AudioBuffer>();
+  /** What each recording has to be multiplied by to match the others. */
+  private levels = new Map<SampleName, number>();
   /** Names we have already tried and failed, so we stop asking. */
   private missing = new Set<SampleName>();
   private loading: Promise<void> | null = null;
@@ -66,7 +121,9 @@ export class SampleBank {
           const response = await fetch(FILES[name]);
           if (!response.ok) throw new Error(String(response.status));
           const bytes = await response.arrayBuffer();
-          this.buffers.set(name, await context.decodeAudioData(bytes));
+          const buffer = await context.decodeAudioData(bytes);
+          this.buffers.set(name, buffer);
+          this.levels.set(name, levelGainFor(buffer));
         } catch {
           // No file, or not decodable here. The synthesized cue covers it.
           this.missing.add(name);
@@ -97,7 +154,9 @@ export class SampleBank {
     source.loop = loop;
 
     const envelope = context.createGain();
-    envelope.gain.value = gain;
+    // The caller's gain says how loud this cue should be *relative to the
+    // others*; the level says what it takes to get this recording there.
+    envelope.gain.value = gain * (this.levels.get(name) ?? 1);
     source.connect(envelope).connect(destination);
     // Wrap rather than clamp, so a caller asking for a start point past the end
     // of the track gets music rather than silence.

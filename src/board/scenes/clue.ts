@@ -6,7 +6,7 @@
  * rebuilt on a tick.
  */
 
-import { h } from "../../client/dom.js";
+import { arrivals, h, isNew } from "../../client/dom.js";
 import { money, playerTint } from "../../client/format.js";
 import type { RenderContext } from "../../client/surface.js";
 import {
@@ -16,15 +16,6 @@ import {
 } from "../../shared/protocol.js";
 import type { ClientView } from "../../shared/views.js";
 import { clueOrigin } from "./grid.js";
-
-/**
- * The clue whose zoom-out has already played. Without this the overlay replays
- * its animation every time anything changes - so the clue visibly re-zooms the
- * instant someone buzzes, which looks broken.
- */
-let animatedClueId: string | null = null;
-/** The same, for the Daily Double splash, which now fills up while it is open. */
-let animatedDailyDoubleId: string | null = null;
 
 /** A labelled bar with a number over it, the shape both clue clocks share. */
 function meter(label: string, wide = false): {
@@ -62,6 +53,14 @@ const setFill = (element: HTMLElement, progress: number) =>
 function renderRace(view: ClientView): HTMLElement | null {
   if (view.buzzRace.length === 0) return null;
 
+  // Only the chip that just landed drops in. The strip is rebuilt on every
+  // buzz, so animating all of them meant the whole row re-entered each time
+  // somebody rang in - the opposite of the one thing it is there to show.
+  const fresh = arrivals(
+    "race",
+    view.buzzRace.map((entry) => entry.playerId),
+  );
+
   const strip = h("div", { class: "race" });
   view.buzzRace.forEach((entry, index) => {
     const player = view.players.find((p) => p.id === entry.playerId);
@@ -69,7 +68,11 @@ function renderRace(view: ClientView): HTMLElement | null {
       h(
         "div",
         {
-          class: ["race__chip", index === 0 && "race__chip--won"],
+          class: [
+            "race__chip",
+            index === 0 && "race__chip--won",
+            fresh.has(entry.playerId) && "race__chip--enter",
+          ],
           style: player ? playerTint(player.colorIndex) : {},
         },
         h("span", { class: "race__name", text: entry.name }),
@@ -102,7 +105,12 @@ function renderFooter(
     const clock = meter("Vrijeme za odgovor");
     footer.append(
       h("div", {
-        class: "clue__answering",
+        class: [
+          "clue__answering",
+          // Slams in when they get in, not again every time the clock ticks
+          // the room into another state push.
+          isNew("answering", answering.id) && "clue__answering--enter",
+        ],
         style: playerTint(answering.colorIndex),
         text: answering.name,
       }),
@@ -170,13 +178,12 @@ export function renderClue(
     );
 
   // The zoom only plays when the clue first appears, not on every state push.
-  const fresh = animatedClueId !== clue.id;
-  animatedClueId = clue.id;
+  const fresh = isNew("clue", clue.id);
 
   return h(
     "div",
     {
-      class: ["clue", !fresh && "clue--settled"],
+      class: ["clue", fresh && "clue--enter"],
       style: clueOrigin(clue.categoryIndex, clue.rowIndex, view),
     },
     h(
@@ -211,22 +218,17 @@ export function renderDailyDouble(view: ClientView): HTMLElement {
     .filter((player) => inField.includes(player.id))
     .map((player) => player.name);
 
-  /*
-   * The splash lands once, when the square is uncovered - not again every time
-   * somebody buys in.
-   *
-   * The board rebuilds its DOM on every state push, so a CSS animation on a
-   * just-recreated element runs from the beginning again. With the field now
-   * filling up live underneath it, that meant the whole card flew in afresh on
-   * every buzz instead of a name quietly joining the list. Same fix as the clue
-   * overlay's zoom, and for the same reason.
-   */
-  const fresh = animatedDailyDoubleId !== view.clue?.id;
-  animatedDailyDoubleId = view.clue?.id ?? null;
+  // The splash lands once, when the square is uncovered - not again every time
+  // somebody buys in. Each name then drops in on its own as it arrives.
+  const fresh = isNew("daily-double", view.clue?.id ?? null);
+  const joined = arrivals(
+    "daily-double-field",
+    view.players.filter((player) => inField.includes(player.id)).map((p) => p.id),
+  );
 
   return h(
     "div",
-    { class: ["daily-double", !fresh && "daily-double--settled"] },
+    { class: ["daily-double", fresh && "daily-double--enter"] },
     h(
       "div",
       {},
@@ -237,9 +239,17 @@ export function renderDailyDouble(view: ClientView): HTMLElement {
         { class: "daily-double__field" },
         // A name at a time, each animating itself in as it arrives. The ones
         // already there are untouched, which is the whole point.
-        ...names.map((name) =>
-          h("span", { class: "daily-double__name", text: name }),
-        ),
+        ...view.players
+          .filter((player) => inField.includes(player.id))
+          .map((player) =>
+            h("span", {
+              class: [
+                "daily-double__name",
+                joined.has(player.id) && "daily-double__name--enter",
+              ],
+              text: player.name,
+            }),
+          ),
         names.length === 0
           ? h("span", { class: "daily-double__waiting", text: "Nobody in yet" })
           : null,

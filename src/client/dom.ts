@@ -111,3 +111,60 @@ export function animateNumber(
   };
   requestAnimationFrame(step);
 }
+
+/*
+ * --- Which of these are new? ------------------------------------------------
+ *
+ * Every surface rebuilds its DOM whenever the room changes, and a CSS animation
+ * on a freshly-created element runs from the beginning. So anything that
+ * animates *on arrival* replays on every unrelated state push: the clue overlay
+ * re-zoomed when somebody buzzed, the Daily Double splash flew in again on
+ * every buy-in, and revealing the third Final response set the first two
+ * writing again.
+ *
+ * The same bug three times, so this is the primitive rather than a fourth
+ * one-off flag. Entrance animations live on an `--enter` modifier and that
+ * modifier is only applied to keys `arrivals` has not seen before - opt in to
+ * animating rather than opt out, because a missing `--enter` is a still frame
+ * and a missing `--settled` was the bug.
+ */
+
+/** The keys each scope saw on its last render. */
+const lastSeen = new Map<string, Set<string>>();
+
+/**
+ * Which of `keys` were not on screen at this scope's last render.
+ *
+ * Handles both shapes the bug takes. For one thing that gets replaced - the
+ * clue on screen - pass a single key, and it is new exactly when it changes.
+ * For a collection that fills up - who has bought in, who has rung in - pass
+ * them all, and only the ones that just arrived come back.
+ *
+ * Must be called once per render of the thing it describes: it records what it
+ * was told, so calling it twice in one pass means the second call sees the
+ * first call's answer. An empty list clears the scope, which is what makes a
+ * collection animate again from scratch the next time it fills.
+ */
+export function arrivals(
+  scope: string,
+  keys: readonly string[],
+): ReadonlySet<string> {
+  const before = lastSeen.get(scope);
+  const now = new Set(keys);
+  lastSeen.set(scope, now);
+
+  if (!before) return now;
+  const fresh = new Set<string>();
+  for (const key of now) if (!before.has(key)) fresh.add(key);
+  return fresh;
+}
+
+/** True when a single keyed thing has just replaced whatever was there. */
+export function isNew(scope: string, key: string | null): boolean {
+  return key !== null && arrivals(scope, [key]).has(key);
+}
+
+/** Test seam: a fresh page has seen nothing, and neither should a fresh test. */
+export function forgetArrivals(): void {
+  lastSeen.clear();
+}

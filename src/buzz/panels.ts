@@ -194,12 +194,12 @@ export function renderPicker(
     }
   }
 
-  // The clock, in the hand that has to beat it. Runs out and the room chooses
-  // for you - which is a nudge, not a forfeit, so it is stated rather than hidden.
+  // The clock, in the hand that has to beat it. Run it out and the board rolls
+  // on to somebody else, so it says so rather than just running to zero.
   const clock = h("div", { class: "pick__clock", text: "" });
   const meter = h("div", { class: "pick__meter" });
   context.countdown(view.pickDueAt, PICK_WINDOW_MS, (left, progress) => {
-    clock.textContent = left > 0 ? `${left.toFixed(1)}s` : "Picking for you";
+    clock.textContent = left > 0 ? `${left.toFixed(1)}s` : "Passing it on";
     clock.classList.toggle("pick__clock--urgent", left > 0 && left < 4);
     meter.style.setProperty("--fill", String(progress));
   });

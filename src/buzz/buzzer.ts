@@ -8,7 +8,7 @@
 
 import { audio } from "../audio/cues.js";
 import { vibrate } from "../client/clock.js";
-import { h } from "../client/dom.js";
+import { arrivals, h, isNew } from "../client/dom.js";
 import type { RenderContext } from "../client/surface.js";
 import {
   ANSWER_WINDOW_MS,
@@ -99,9 +99,11 @@ function renderRace(view: ClientView, mode: Mode): HTMLElement | null {
   const winner = view.buzzRace[0]!;
   const others = view.buzzRace.filter((entry) => entry.playerId !== me.id);
 
+  // The card slides in when this player's own standing first appears.
+  const shown = arrivals("phone-race", [me.id]).has(me.id);
   const card = h(
     "div",
-    { class: ["race", index === 0 && "race--won"] },
+    { class: ["race", index === 0 && "race--won", shown && "race--enter"] },
     h(
       "div",
       { class: "race__headline" },
@@ -157,10 +159,20 @@ export function renderBuzzer(
   // The draining bar lives on the button so the time left is where the thumb is.
   const meter = h("span", { class: "buzzer__meter" });
 
+  /*
+   * The state flash plays when the button *enters* that state.
+   *
+   * The phone rebuilds on any change it can see - somebody else's score, the
+   * race strip filling up - so an animation left on `.buzzer--open` re-flashed
+   * the whole screen gold every time another player rang in, long after this
+   * one's moment had passed.
+   */
+  const entering = isNew("buzz-mode", mode);
+
   const button = h(
     "button",
     {
-      class: `buzzer buzzer--${mode}`,
+      class: [`buzzer buzzer--${mode}`, entering && "buzzer--enter"],
       type: "button",
       "aria-live": "assertive",
       "aria-label": `${copy.label} ${copy.sub}`,
@@ -194,15 +206,16 @@ export function renderBuzzer(
 
   buzzer = button;
 
-  // The cues that reach a player who is looking at the television.
-  if (mode === "open") {
+  // The cues that reach a player who is looking at the television. Gated on
+  // entering for the same reason the flash is: a rebuild is not a new moment.
+  if (mode === "open" && entering) {
     audio.buzzersOpen();
     vibrate(70);
   }
   // Winning gets the longest pattern in the app. A player whose eyes are on the
   // television has to learn it is their turn from their hand alone.
-  if (mode === "won") vibrate([60, 50, 60, 50, 180]);
-  if (mode === "locked") vibrate(220);
+  if (mode === "won" && entering) vibrate([60, 50, 60, 50, 180]);
+  if (mode === "locked" && entering) vibrate(220);
 
   const fill = (progress: number) =>
     meter.style.setProperty("--fill", String(progress));

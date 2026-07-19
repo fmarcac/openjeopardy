@@ -28,6 +28,7 @@
 import { onTick } from "../client/clock.js";
 import type { HostAction } from "../shared/protocol.js";
 import type { ClientView } from "../shared/views.js";
+import { noteInput } from "./input.js";
 import {
   canJudge,
   canJudgeWritten,
@@ -176,6 +177,9 @@ export function installGamepad(handlers: GamepadHandlers): () => void {
 
       for (const button of now) {
         if (before.has(button)) continue; // still held from last frame
+        // Any press at all switches the hints over, including one that turns
+        // out to do nothing here - the host has still picked up a controller.
+        noteInput("gamepad");
 
         // Choosing a square. The board is the one screen where the D-pad and A
         // do something the keyboard has no equivalent for.

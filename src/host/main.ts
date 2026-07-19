@@ -36,6 +36,7 @@ import { renderPlayers } from "./panes/players.js";
 import { renderRail } from "./panes/rail.js";
 import { renderStage } from "./panes/stage.js";
 import { installGamepad } from "./gamepad.js";
+import { lastInput, onInputChange } from "./input.js";
 import { installShortcuts } from "./shortcuts.js";
 import type { Cockpit } from "./ui.js";
 
@@ -119,8 +120,10 @@ function render(view: ClientView, context: RenderContext): Node {
 const cockpit = mountSurface({
   surface: "host",
   root,
+  // The hints change with the device, so the device is part of what is on
+  // screen - without it the cockpit would keep drawing the old bindings.
   signature: (view) =>
-    `${viewSignature(view)}|${notice}|${selection?.column}:${selection?.row}`,
+    `${viewSignature(view)}|${notice}|${selection?.column}:${selection?.row}|${lastInput()}`,
   render,
   onView: (next, previous) => {
     // A selection pointing at a square that has since been played, or at a
@@ -134,6 +137,7 @@ const cockpit = mountSurface({
   },
 });
 
+onInputChange(() => cockpit.refresh());
 installShortcuts(() => cockpit.view, act);
 installGamepad({
   view: () => cockpit.view,

@@ -11,6 +11,7 @@
 import { h } from "../../client/dom.js";
 import { money } from "../../client/format.js";
 import { PICK_WINDOW_MS } from "../../shared/rules.js";
+import { BINDINGS, hint as bindingHint } from "../input.js";
 import { eyebrow } from "../ui.js";
 import type { Cockpit } from "../ui.js";
 
@@ -96,5 +97,7 @@ export function renderPickPrompt(cockpit: Cockpit): HTMLElement {
     }),
     clock,
     renderPicker(cockpit),
+    // Where a controller host learns the board is theirs to drive too.
+    h("div", { class: "hint", html: bindingHint(BINDINGS.pick) }),
   );
 }

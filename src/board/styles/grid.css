@@ -115,8 +115,8 @@
   transform: scale(0.86);
 }
 
-/* Whoever has the board is named under it; when that changes, say so. */
-.on-deck__name--player {
+/* Whoever has the board is named under it; when that *changes*, say so. */
+.on-deck__name--enter {
   animation: rise 360ms var(--ease-settle);
 }
 

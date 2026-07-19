@@ -35,10 +35,10 @@ export const ANSWER_WINDOW_MS = 25_000;
  *
  * The pick sits on a player's phone now, which means the night can stop dead
  * because somebody put theirs down. Ten seconds is long enough to read six
- * categories and short enough that nobody notices it is there - and running out
- * costs nothing but the choice: the room picks for you rather than passing the
- * board on, because losing your turn for being slow is a punishment and this is
- * only meant to be a nudge.
+ * categories and short enough that nobody notices it is there. Running out
+ * rolls the board on to somebody else (`passPick`) rather than choosing a
+ * square for them, which would only leave the turn with a player who is not at
+ * their phone and make the room wait on them twice.
  */
 export const PICK_WINDOW_MS = 10_000;
 
@@ -464,6 +464,12 @@ export type Action =
    * held the board got their own pick wrong - see the reducer.
    */
   | { type: "backToBoard"; nextPickerId?: string; at?: number }
+  /**
+   * The board moves on because whoever held it ran the clock out.
+   *
+   * `nextPickerId` is drawn by the server, like every other die roll here.
+   */
+  | { type: "passPick"; nextPickerId: string; at?: number }
   | { type: "nextRound" }
   | { type: "startFinal" }
   // --- Written rounds: Final Jeopardy!, and a Daily Double -------------------
@@ -1045,6 +1051,28 @@ function applyAction(state: GameState, action: Action): GameState {
           holderMissed && drawnIsUsable ? drawn : state.controlPlayerId,
       };
       return isRoundComplete(next) ? { ...next, phase: "roundEnd" } : next;
+    }
+
+    case "passPick": {
+      if (state.phase !== "board") return state;
+      if (action.nextPickerId === state.controlPlayerId) return state;
+      if (!findPlayer(state, action.nextPickerId)) return state;
+      /*
+       * Skipped, not picked for.
+       *
+       * The alternative - choosing a square on their behalf - keeps the turn
+       * with somebody who is not at their phone, and the room then waits again
+       * on the same person to answer it. Rolling on gets the night moving and
+       * the board comes back round soon enough.
+       *
+       * The clock is restamped here rather than by `armPickClock`, which only
+       * fires on arriving at a board: this never leaves one.
+       */
+      return {
+        ...state,
+        controlPlayerId: action.nextPickerId,
+        pickDueAt: (action.at ?? 0) + PICK_WINDOW_MS,
+      };
     }
 
     case "nextRound": {

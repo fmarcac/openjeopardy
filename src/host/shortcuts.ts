@@ -8,6 +8,7 @@
 
 import type { HostAction } from "../shared/protocol.js";
 import type { ClientView } from "../shared/views.js";
+import { noteInput } from "./input.js";
 import {
   canJudge,
   canJudgeWritten,
@@ -58,6 +59,8 @@ export function installShortcuts(
     const action = actionFor(event.key.toLowerCase(), view);
     if (!action) return;
     event.preventDefault();
+    // The hints follow whatever was used last, so say so before acting.
+    noteInput("keyboard");
     act(action);
   });
 }
