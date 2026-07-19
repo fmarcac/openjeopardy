@@ -1892,3 +1892,171 @@ describe("leaving a Daily Double", () => {
     expect(scoreOf(state, "b")).toBe(400);
   });
 });
+
+/**
+ * Taking a player out of the game.
+ *
+ * Removal is deliberate - a phone that merely drops off keeps its seat - so
+ * this is the host removing somebody, or test mode being switched off with bots
+ * mid-clue. Either way the room has to be left in a state it can be played out
+ * of, and the leaver can be holding the board, on the hook, in the buzz queue,
+ * in a written round's frozen field, or halfway through that round's reveal.
+ */
+describe("removing a player", () => {
+  const three = [player("a", 400), player("b", 600), player("c", 800)];
+
+  const live = () =>
+    run(
+      seated(three),
+      { type: "pickClue", clueId: "r0c0q0" },
+      ...OPEN_BUZZERS,
+      { type: "buzz", playerId: "a", offsetMs: 100 },
+      { type: "buzz", playerId: "b", offsetMs: 200 },
+      { type: "resolveBuzz", at: 1_000 },
+    );
+
+  it("hands the clue to the next in the queue when the answerer leaves", () => {
+    const state = reduce(live(), {
+      type: "removePlayer",
+      playerId: "a",
+      at: 9_000,
+    });
+    expect(state.answeringPlayerId).toBe("b");
+    expect(state.answerDueAt).toBe(9_000 + ANSWER_WINDOW_MS);
+    expect(state.phase).toBe("clue");
+  });
+
+  /* Nobody left to hand it to: the clue ends rather than leaving a phantom
+     clock running with nobody on it, which used to deadlock auto mode. */
+  it("ends the clue when the answerer leaves and the queue is empty", () => {
+    const state = run(
+      seated(three),
+      { type: "pickClue", clueId: "r0c0q0" },
+      ...OPEN_BUZZERS,
+      { type: "buzz", playerId: "a", offsetMs: 100 },
+      { type: "resolveBuzz", at: 1_000 },
+      { type: "removePlayer", playerId: "a", at: 9_000 },
+    );
+    expect(state.phase).toBe("clueResolved");
+    expect(state.answeringPlayerId).toBeNull();
+    expect(state.answerDueAt).toBeNull();
+    expect(state.answerRevealed).toBe(true);
+  });
+
+  it("stops the pick clock when the player holding the board leaves", () => {
+    const board = run(seated(three), {
+      type: "passPick",
+      nextPickerId: "a",
+      at: 5_000,
+    });
+    expect(board.pickDueAt).toBe(5_000 + PICK_WINDOW_MS);
+
+    const state = reduce(board, { type: "removePlayer", playerId: "a" });
+    expect(state.controlPlayerId).toBeNull();
+    expect(state.pickDueAt).toBeNull();
+  });
+
+  it("takes them out of the queue and the lockout list", () => {
+    const state = run(
+      live(),
+      { type: "judge", correct: false, at: 2_000 },
+      { type: "removePlayer", playerId: "a" },
+    );
+    expect(state.buzzQueue.map((entry) => entry.playerId)).not.toContain("a");
+    expect(state.lockedOutPlayerIds).not.toContain("a");
+  });
+
+  // --- Written rounds -------------------------------------------------------
+
+  function atFinalReveal(): GameState {
+    return run(
+      { ...seated(three), phase: "roundEnd" as const },
+      { type: "startFinal", at: 0 },
+      { type: "submitWager", playerId: "a", amount: 100 },
+      { type: "submitWager", playerId: "b", amount: 100 },
+      { type: "submitWager", playerId: "c", amount: 100 },
+      { type: "revealWrittenClue", at: 1_000 },
+      { type: "startWriting", at: 2_000 },
+      { type: "submitWrittenResponse", playerId: "a", response: "x" },
+      { type: "submitWrittenResponse", playerId: "b", response: "y" },
+      { type: "submitWrittenResponse", playerId: "c", response: "z" },
+    );
+  }
+
+  /*
+   * The spotlight is `revealOrder[revealCount]`, and `revealOrder` is derived
+   * from the field - so removing somebody *behind* the cursor shifted the list
+   * under it and the next player was silently never shown, never ruled on and
+   * never scored.
+   */
+  it("keeps the reveal pointing at the same player", () => {
+    const reveal = reduce(atFinalReveal(), {
+      type: "judgeWritten",
+      correct: true,
+    });
+    const spotlit = revealOrder(reveal)[reveal.revealCount]?.id;
+    expect(spotlit).toBe("b");
+
+    const state = reduce(reveal, { type: "removePlayer", playerId: "a" });
+    expect(revealOrder(state)[state.revealCount]?.id).toBe("b");
+  });
+
+  it("does not move the cursor when somebody ahead of it leaves", () => {
+    const reveal = reduce(atFinalReveal(), {
+      type: "judgeWritten",
+      correct: true,
+    });
+    const state = reduce(reveal, { type: "removePlayer", playerId: "c" });
+    expect(revealOrder(state)[state.revealCount]?.id).toBe("b");
+  });
+
+  it("forgets their wager, response and ruling", () => {
+    const state = reduce(atFinalReveal(), {
+      type: "removePlayer",
+      playerId: "b",
+    });
+    expect(state.writtenField).not.toContain("b");
+    expect(state.wagers.b).toBeUndefined();
+    expect(state.writtenResponses.b).toBeUndefined();
+    expect(state.writtenRulings.b).toBeUndefined();
+  });
+
+  /*
+   * An empty field must not fall through to "everybody in the black".
+   *
+   * That fallback exists for the beat *before* a round is frozen. Reading it as
+   * "no field means no round" enrolled the whole room in a Daily Double they
+   * had never been offered - the wager clock then bet the minimum for each of
+   * them and the reveal scored them all.
+   */
+  it("ends a Daily Double whose whole field has left", () => {
+    const state = run(
+      seated(three, buildGame({ dailyDoubleAt: "c0q0" })),
+      { type: "backToBoard", nextPickerId: "a", at: 0 },
+      { type: "pickClue", clueId: "r0c0q0", at: 0 },
+      { type: "openBuzzersNow", at: 0 },
+      { type: "closeBuyIn", at: 0 },
+      { type: "removePlayer", playerId: "a", at: 1_000 },
+    );
+    expect(state.phase).toBe("clueResolved");
+    expect(state.writtenField).toEqual([]);
+    // Nobody else is dragged into it.
+    expect(state.wagers).toEqual({});
+    expect(scoreOf(state, "b")).toBe(600);
+    expect(scoreOf(state, "c")).toBe(800);
+  });
+
+  it("ends Final when the whole field has left", () => {
+    let state = atFinalReveal();
+    for (const id of ["a", "b", "c"])
+      state = reduce(state, { type: "removePlayer", playerId: id });
+    expect(state.phase).toBe("podium");
+  });
+
+  it("is a no-op for somebody who was never in the room", () => {
+    const before = live();
+    expect(reduce(before, { type: "removePlayer", playerId: "nobody" })).toBe(
+      before,
+    );
+  });
+});

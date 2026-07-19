@@ -15,7 +15,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Countdown, vibrate } from "./clock.js";
+import { Countdown, vibrate , handlerDelayMs } from "./clock.js";
 
 /** A hand-cranked `requestAnimationFrame`: nothing runs until `step` is called. */
 function createFrameQueue() {
@@ -239,5 +239,44 @@ describe("vibrate", () => {
       },
     });
     expect(() => vibrate(40)).not.toThrow();
+  });
+});
+
+/**
+ * The gap between a finger landing and JavaScript running.
+ *
+ * Subtracted from a press time so that a busy main thread is not charged to the
+ * player's reaction. It has to fail closed: a wrong answer here invents a
+ * faster reaction than actually happened, which is worse than not correcting at
+ * all - it would hand the clue to whoever's phone stuttered most.
+ */
+describe("handlerDelayMs", () => {
+  const at = (timeStamp: number) => ({ timeStamp }) as Event;
+
+  it("measures a plausible delay", () => {
+    const delay = 40;
+    const event = at(Date.now() - performance.timeOrigin - delay);
+    expect(handlerDelayMs(event)).toBeGreaterThan(delay - 15);
+    expect(handlerDelayMs(event)).toBeLessThan(delay + 15);
+  });
+
+  it("ignores a synthetic event with no timestamp", () => {
+    expect(handlerDelayMs(at(0))).toBe(0);
+  });
+
+  it("ignores an event stamped in epoch milliseconds", () => {
+    // Some older browsers used epoch ms here rather than a high-resolution
+    // offset. Treating that as a delay would credit an impossible reaction.
+    expect(handlerDelayMs(at(Date.now()))).toBe(0);
+  });
+
+  it("ignores an event from the future", () => {
+    expect(handlerDelayMs(at(Date.now() - performance.timeOrigin + 500))).toBe(0);
+  });
+
+  it("ignores an implausibly large delay", () => {
+    expect(
+      handlerDelayMs(at(Date.now() - performance.timeOrigin - 5_000)),
+    ).toBe(0);
   });
 });

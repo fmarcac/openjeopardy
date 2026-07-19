@@ -1019,3 +1019,126 @@ describe("clicking a control twice", () => {
     expect(after).not.toBe(before);
   }, 30_000);
 });
+
+/**
+ * The buzz path, where latency is not allowed to decide anything.
+ *
+ * The whole clock-sync apparatus exists so that a press is scored by when the
+ * thumb moved rather than by how close the phone is to the router. Two things
+ * were quietly undoing it: the go-signal was delivered by broadcast, so a phone
+ * could not even send a press until permission arrived over the same wifi being
+ * measured; and the count-in timer trusted a raw delay rather than the absolute
+ * instant every screen was counting down to, so the server flipped late and
+ * every fast reaction clamped to zero, where a stable sort broke the tie by
+ * packet arrival order.
+ */
+describe("the instant the buzzers open", () => {
+  it("measures the press from that instant, not from the late flip", async () => {
+    const { host, phone } = await setUpGame();
+    host.send({
+      type: "host",
+      action: { type: "pickClue", clueId: "r0c0q0" },
+    });
+    host.send({ type: "host", action: { type: "openBuzzers" } });
+    await settle();
+    const opensAt = phone.view.buzzOpensAt!;
+
+    // Wait out the count-in and comfortably past the offset being claimed -
+    // a press "from the future" is clamped to however much time has actually
+    // elapsed, which is correct and would mask what this is measuring.
+    await settle(BUZZ_ARM_MS + 700);
+    phone.send({ type: "buzz", pressedAt: opensAt + 300 });
+    await settle(600);
+
+    const me = phone.view.buzzRace.find(
+      (entry) => entry.playerId === phone.view.me?.id,
+    );
+    expect(me).toBeTruthy();
+    /*
+     * The offset is the press measured from the scheduled open. Timer lateness
+     * used to be subtracted from it, which is how genuinely fast reactions all
+     * ended up clamped to a shared zero.
+     */
+    expect(me!.offsetMs).toBeGreaterThan(250);
+    expect(me!.offsetMs).toBeLessThan(360);
+  }, 15_000);
+});
+
+/**
+ * Wifi latency must not decide a race. This is the property the whole design
+ * exists for, so it is asserted directly rather than inferred.
+ *
+ * The setup is the unfair one: the player with the *worse* connection has the
+ * *better* reaction. Their press is stamped earlier on the shared clock but
+ * their packet arrives second. They must still win.
+ */
+describe("latency does not decide the race", () => {
+  it("gives the clue to the earlier press, not the earlier packet", async () => {
+    const { host, phone } = await setUpGame();
+    const slow = new TestClient();
+    await slow.open();
+    slow.send({ type: "hello", surface: "buzz", name: "Marko" });
+    await settle();
+
+    host.send({
+      type: "host",
+      action: { type: "pickClue", clueId: "r0c0q0" },
+    });
+    host.send({ type: "host", action: { type: "openBuzzers" } });
+    await settle();
+    const opensAt = phone.view.buzzOpensAt!;
+    await settle(BUZZ_ARM_MS + 700);
+
+    // Marko's thumb moved at +180ms; Priya's at +260ms. Marko's packet is the
+    // one that arrives second, which is the whole point.
+    phone.send({ type: "buzz", pressedAt: opensAt + 260 });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    slow.send({ type: "buzz", pressedAt: opensAt + 180 });
+    await settle(600);
+
+    const answering = host.view.players.find((p) => p.isAnswering);
+    expect(answering?.name).toBe("Marko");
+
+    // And the room is shown the true order, fastest thumb first.
+    expect(host.view.buzzRace.map((entry) => entry.name)).toEqual([
+      "Marko",
+      "Priya",
+    ]);
+  }, 15_000);
+
+  /*
+   * The count-in is the other half of it. A phone arms itself against
+   * `buzzOpensAt` rather than waiting to be told the buzzers are open - so a
+   * press landing before the "open" broadcast could possibly have reached it
+   * is still a legitimate press, not an early one.
+   */
+  it("does not require the open broadcast to have arrived first", async () => {
+    const { host, phone } = await setUpGame();
+    host.send({
+      type: "host",
+      action: { type: "pickClue", clueId: "r0c0q0" },
+    });
+    host.send({ type: "host", action: { type: "openBuzzers" } });
+    await settle();
+
+    const opensAt = phone.view.buzzOpensAt!;
+    // Still counting in as far as this phone has been told.
+    expect(phone.view.buzzersOpen).toBe(false);
+    expect(phone.view.me?.canBuzz).toBe(false);
+
+    // A press claimed from the future must not end the count-in for the room.
+    phone.send({ type: "buzz", pressedAt: opensAt + 1 });
+    await settle(200);
+    expect(phone.view.buzzersOpen).toBe(false);
+    expect(phone.view.me?.isAnswering).toBe(false);
+
+    // Once the instant genuinely arrives, a press stamped on it is credited as
+    // a reaction of nearly nothing rather than rejected as early.
+    await settle(BUZZ_ARM_MS + 400);
+    phone.send({ type: "buzz", pressedAt: opensAt });
+    await settle(600);
+
+    expect(phone.view.me?.isAnswering).toBe(true);
+    expect(phone.view.buzzRace[0]?.offsetMs).toBeLessThan(30);
+  }, 20_000);
+});

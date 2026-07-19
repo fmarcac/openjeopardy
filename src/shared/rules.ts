@@ -463,6 +463,12 @@ export function isFinalEligible(player: Player): boolean {
  * the field mid-round. Before it begins - which only happens for Final, where
  * the host needs to see the field while setting wagers - it falls back to
  * whoever is currently in the black.
+ *
+ * The *phase* decides which of those two it is, not the length of the roster.
+ * Using the length conflated "no field" with "no round yet": a Daily Double
+ * whose only buyer-in was removed fell through to the fallback and quietly
+ * enrolled everybody in the black, who were then wagered the minimum by the
+ * wager clock and scored on a clue they had never been offered.
  */
 export function fieldPlayers(state: GameState): readonly Player[] {
   if (state.writtenField.length > 0) {
@@ -470,6 +476,8 @@ export function fieldPlayers(state: GameState): readonly Player[] {
       .map((id) => findPlayer(state, id))
       .filter((player): player is Player => player !== null);
   }
+  // Frozen, and now empty. A round with nobody in it has nobody in it.
+  if (isWrittenPhase(state.phase)) return [];
   return state.players.filter(isFinalEligible);
 }
 
@@ -512,7 +520,7 @@ export function clamp(value: number, min: number, max: number): number {
 export type Action =
   | { type: "loadGame"; game: Game }
   | { type: "addPlayer"; player: Player }
-  | { type: "removePlayer"; playerId: string }
+  | { type: "removePlayer"; playerId: string; at?: number }
   | { type: "setConnected"; playerId: string; connected: boolean }
   | { type: "renamePlayer"; playerId: string; name: string }
   | { type: "adjustScore"; playerId: string; delta: number }
@@ -614,6 +622,121 @@ function writtenReset(): Pick<
     writtenRulings: {},
     revealCount: 0,
     wagers: {},
+  };
+}
+
+/** Drop one key from a record, without mutating it. */
+function without<T>(
+  record: Readonly<Record<string, T>>,
+  key: string,
+): Readonly<Record<string, T>> {
+  if (!(key in record)) return record;
+  const { [key]: _dropped, ...rest } = record;
+  return rest;
+}
+
+/**
+ * Take a player out of the game, and out of every index that points at them.
+ *
+ * Removal is deliberate - a phone that merely drops off keeps its seat through
+ * `setConnected` - so this is the host taking somebody out, or test mode being
+ * switched off with bots mid-clue. Either way the room has to be left in a
+ * state it can be played out of, and that is more than filtering one array:
+ * the leaver can be holding the board, on the hook for an answer, sitting in
+ * the buzz queue, in a written round's frozen field, or in the middle of that
+ * round's reveal.
+ *
+ * Every one of those was a live defect. The reveal one is the nastiest: the
+ * spotlight is `revealOrder[revealCount]`, and `revealOrder` is *derived*, so
+ * removing somebody earlier in the order shifted the list under the cursor and
+ * the next player was silently never shown, never ruled on and never scored.
+ */
+function removePlayer(
+  state: GameState,
+  playerId: string,
+  at: number,
+): GameState {
+  if (!findPlayer(state, playerId)) return state;
+
+  const fieldIndex = revealOrder(state).findIndex(
+    (player) => player.id === playerId,
+  );
+
+  const base: GameState = {
+    ...state,
+    players: state.players.filter((player) => player.id !== playerId),
+    buzzQueue: state.buzzQueue.filter((entry) => entry.playerId !== playerId),
+    lockedOutPlayerIds: state.lockedOutPlayerIds.filter(
+      (id) => id !== playerId,
+    ),
+    writtenField: state.writtenField.filter((id) => id !== playerId),
+    wagers: without(state.wagers, playerId),
+    writtenResponses: without(state.writtenResponses, playerId),
+    writtenRulings: without(state.writtenRulings, playerId),
+    controlPlayerId:
+      state.controlPlayerId === playerId ? null : state.controlPlayerId,
+    // Nobody holds the board, so nothing is counting down on it. `armPickClock`
+    // only stamps on *arrival*, so it would leave this one running.
+    pickDueAt: state.controlPlayerId === playerId ? null : state.pickDueAt,
+    /*
+     * Keep the reveal cursor pointing at the same player it was pointing at.
+     *
+     * Only a removal from *behind* the cursor shifts the list; one from ahead
+     * of it changes nothing that has already been shown.
+     */
+    revealCount:
+      fieldIndex !== -1 && fieldIndex < state.revealCount
+        ? state.revealCount - 1
+        : state.revealCount,
+  };
+
+  // A written round with nobody left in it cannot be played out. Final has
+  // nothing further to do; a Daily Double hands the board back the usual way.
+  if (isWrittenPhase(base.phase) && base.writtenField.length === 0) {
+    return writtenKind(base.phase) === "final"
+      ? { ...base, ...clocksOff, phase: "podium" }
+      : {
+          ...base,
+          ...clocksOff,
+          ...writtenReset(),
+          phase: "clueResolved",
+          answerRevealed: true,
+        };
+  }
+
+  if (state.answeringPlayerId !== playerId) return base;
+
+  /*
+   * They were on the hook. The clue goes to whoever is next in the queue, the
+   * same way a wrong answer hands it on - minus the penalty, since leaving is
+   * not a wrong answer.
+   *
+   * Left as it was, this nulled `answeringPlayerId` and stopped: the answer
+   * clock kept running with nobody on it, `judge` became a no-op, the queued
+   * player who should have inherited the clue never did, and auto mode had no
+   * step for a live clue - so the room simply stopped.
+   */
+  const next = base.buzzQueue[0];
+  if (next) {
+    return {
+      ...base,
+      answeringPlayerId: next.playerId,
+      buzzersOpen: false,
+      buzzArming: false,
+      buzzOpensAt: null,
+      buzzClosesAt: null,
+      answerDueAt: at + ANSWER_WINDOW_MS,
+    };
+  }
+
+  // Nobody left to hand it to. Show the answer and let the room move on.
+  return {
+    ...base,
+    ...clocksOff,
+    phase: "clueResolved",
+    answeringPlayerId: null,
+    buzzersOpen: false,
+    answerRevealed: true,
   };
 }
 
@@ -741,23 +864,7 @@ function applyAction(state: GameState, action: Action): GameState {
     }
 
     case "removePlayer":
-      return {
-        ...state,
-        players: state.players.filter(
-          (player) => player.id !== action.playerId,
-        ),
-        buzzQueue: state.buzzQueue.filter(
-          (entry) => entry.playerId !== action.playerId,
-        ),
-        answeringPlayerId:
-          state.answeringPlayerId === action.playerId
-            ? null
-            : state.answeringPlayerId,
-        controlPlayerId:
-          state.controlPlayerId === action.playerId
-            ? null
-            : state.controlPlayerId,
-      };
+      return removePlayer(state, action.playerId, clockOf(action));
 
     case "setConnected":
       return {

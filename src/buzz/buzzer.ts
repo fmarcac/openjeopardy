@@ -149,7 +149,7 @@ export function renderBuzzer(
   view: ClientView,
   mode: Mode,
   context: RenderContext,
-  onPress: () => void,
+  onPress: (event?: Event) => void,
   handicapMs = 0,
 ): HTMLElement {
   const copy = COPY[mode];
@@ -191,7 +191,9 @@ export function renderBuzzer(
         // A second finger on the glass is not a second press.
         if (holdingPointerId !== null) return;
         holdingPointerId = pointerKey(event);
-        onPress();
+        // The event carries when the finger actually landed, which is earlier
+        // than now if the phone was busy. `press()` subtracts the difference.
+        onPress(event);
       },
       // Both endings, and `lostpointercapture` besides: a finger that slides
       // off the button, or a browser that takes the pointer away mid-gesture,
@@ -205,7 +207,7 @@ export function renderBuzzer(
         if (event.repeat) return;
         if (event.key === " " || event.key === "Enter") {
           event.preventDefault();
-          onPress();
+          onPress(event);
         }
       },
     },

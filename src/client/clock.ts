@@ -74,3 +74,31 @@ export function vibrate(pattern: number | number[]): void {
     /* unsupported, or blocked without a gesture - the colour still carries it */
   }
 }
+
+/**
+ * How long a browser event sat before its handler ran, in milliseconds.
+ *
+ * A press is stamped when JavaScript gets round to it, which is not when the
+ * finger landed. If the phone is mid-render - and it very often is, since the
+ * buzzer is a full-screen element that has just been rebuilt - the handler can
+ * start tens of milliseconds after the touch. That delay is charged to the
+ * player's reaction time, and it is worst on exactly the cheap handsets that
+ * are already at a disadvantage.
+ *
+ * The browser records when the event actually occurred (`timeStamp`, on
+ * `performance`'s timeline), so the gap is measurable and can be subtracted.
+ *
+ * Returns 0 rather than guessing whenever the number looks wrong: a synthetic
+ * event in a test carries `timeStamp: 0`, and some older browsers used epoch
+ * milliseconds here instead of a high-resolution offset. Both would produce an
+ * enormous "delay" and hand somebody an impossibly fast press.
+ */
+export function handlerDelayMs(event: Event): number {
+  const origin = performance.timeOrigin;
+  if (!Number.isFinite(origin) || !Number.isFinite(event.timeStamp)) return 0;
+  const occurredAt = origin + event.timeStamp;
+  const delay = Date.now() - occurredAt;
+  // A quarter second is far longer than any real handler delay, and shorter
+  // than any plausible misinterpretation of the units.
+  return delay > 0 && delay < 250 ? delay : 0;
+}

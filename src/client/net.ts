@@ -29,12 +29,20 @@ interface Handlers {
 
 const SYNC_SAMPLES = 8;
 const SYNC_INTERVAL_MS = 15_000;
+/**
+ * How many recent round trips the offset is chosen from.
+ *
+ * Wide enough that the opening burst settles it immediately, narrow enough that
+ * a sample from twenty minutes ago cannot outlive a clock that has since moved.
+ */
+const SYNC_WINDOW = 12;
 
 export class Connection {
   private socket: WebSocket | null = null;
   private offsetMs = 0;
   /** The best (lowest-RTT) sample wins - it has the least uncertainty in it. */
-  private bestRtt = Number.POSITIVE_INFINITY;
+  /** The most recent round trips, each with the offset it implies. */
+  private samples: { rtt: number; offset: number }[] = [];
   private samplesTaken = 0;
   private reconnectDelay = 400;
   private syncTimer: ReturnType<typeof setInterval> | null = null;
@@ -92,12 +100,32 @@ export class Connection {
       case "pong": {
         const now = Date.now();
         const rtt = now - message.sentAt;
-        if (rtt < this.bestRtt) {
-          this.bestRtt = rtt;
-          // Assume the trip was symmetric: the server's clock read
-          // `serverTime` when we were half an RTT into the exchange.
-          this.offsetMs = message.serverTime + rtt / 2 - now;
-        }
+        // Assume the trip was symmetric: the server's clock read `serverTime`
+        // when we were half an RTT into the exchange.
+        const offset = message.serverTime + rtt / 2 - now;
+
+        /*
+         * Best of a sliding window, rather than best-ever.
+         *
+         * Best-ever froze the offset in the first second of the connection and
+         * never revised it: the opening burst of eight samples was never going
+         * to be beaten by a keepalive fifteen seconds apart, so the periodic
+         * ping was doing nothing at all. Over a long evening that leaves a
+         * handset's clock drift uncorrected, and an NTP step - which phones
+         * take routinely, often by hundreds of milliseconds - permanently
+         * poisons the estimate. A negative error is worse than useless here:
+         * `registerBuzz` clamps an impossibly early press to zero, so a phone
+         * whose clock has slipped backwards wins every close race for the rest
+         * of the night, and nobody in the room can work out why.
+         *
+         * A window keeps the good sample that is *recent*, so drift is tracked;
+         * and because the estimate is the minimum-RTT member rather than the
+         * newest, one bad sample on reconnect cannot capture it.
+         */
+        this.samples.push({ rtt, offset });
+        if (this.samples.length > SYNC_WINDOW) this.samples.shift();
+        const best = this.samples.reduce((a, b) => (b.rtt < a.rtt ? b : a));
+        this.offsetMs = best.offset;
         return;
       }
       case "state":
@@ -116,7 +144,9 @@ export class Connection {
 
   private startClockSync(): void {
     this.samplesTaken = 0;
-    this.bestRtt = Number.POSITIVE_INFINITY;
+    // A reconnect is a new path and possibly a new clock. Start the window over
+    // rather than carrying an estimate from before the socket dropped.
+    this.samples = [];
     const burst = setInterval(() => {
       if (this.samplesTaken >= SYNC_SAMPLES) return clearInterval(burst);
       this.samplesTaken += 1;

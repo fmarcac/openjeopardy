@@ -37,7 +37,6 @@ import {
 import { project } from "../src/shared/views.js";
 import demoGame from "../games/demo.json" with { type: "json" };
 import {
-  BUZZ_ARM_MS,
   BUZZ_GRACE_MS,
   BUZZ_WINDOW_MS,
   type ClientMessage,
@@ -77,6 +76,8 @@ export class Room {
   private readonly timers = new Map<TimerName, NodeJS.Timeout>();
   /** Server time at which the buzzers opened, for converting presses to offsets. */
   private buzzOpenedAt = 0;
+  /** The instant the current count-in is aimed at - what the room is watching. */
+  private armedFor = 0;
   /**
    * What each player has spent pressing early, for the current count-in only.
    *
@@ -794,6 +795,38 @@ export class Room {
      * decides whether it is allowed; this only refuses presses on a clue whose
      * buzzers never opened at all.
      */
+    /*
+     * A press that beats this process to the deadline still counts.
+     *
+     * The phone arms itself against `buzzOpensAt` rather than waiting to be
+     * told the buzzers are open - otherwise the go-signal is delivered by
+     * broadcast and the whole race is decided by who is nearest the router.
+     * So a press can legitimately arrive before the `buzzArm` timer has run.
+     * Open the buzzers now rather than dropping it: the instant was reached,
+     * and this process being a few milliseconds behind its own clock is not
+     * the player's fault.
+     */
+    if (
+      !this.state.buzzersOpen &&
+      this.state.buzzArming &&
+      this.state.buzzOpensAt !== null &&
+      pressedAt >= this.state.buzzOpensAt - EARLY_PRESS_SLOP_MS &&
+      /*
+       * And the instant has genuinely arrived here, too.
+       *
+       * Without this the check is on a number the client chose: a phone could
+       * claim a press two seconds in the future and end the count-in early for
+       * the entire room. The clamp below would still score that press as zero,
+       * so it gains nothing by it - but everybody else's count-in would have
+       * been cut short, which is a worse thing to be able to do than to win a
+       * clue. This path exists only to forgive *this process* being late.
+       */
+      now >= this.state.buzzOpensAt - EARLY_PRESS_SLOP_MS
+    ) {
+      this.clearTimer("buzzArm");
+      this.dispatch({ type: "openBuzzersNow", at: this.state.buzzOpensAt });
+    }
+
     if (!this.state.buzzersOpen && this.state.answeringPlayerId === null)
       return;
 
@@ -976,9 +1009,22 @@ export class Room {
       // wrong answer is a fresh race, so a handicap earned on the first one
       // must not follow anybody into it.
       this.earlyPresses.clear();
+      this.armedFor = after.buzzOpensAt ?? 0;
       this.broadcastEvent({ kind: "buzzArming" });
-      this.setTimer("buzzArm", BUZZ_ARM_MS, () =>
-        this.dispatch({ type: "openBuzzersNow", at: Date.now() }),
+      /*
+       * Recomputed from the deadline, not trusted as a raw delay.
+       *
+       * Every other timer in this file already does this. These two were the
+       * exceptions and they are the two on the buzz path: `setTimeout` fires
+       * late under load - a Vite rebuild, a GC pause, a browser tab on the host
+       * laptop doing work - and the board and every phone are counting down to
+       * `buzzOpensAt`, an absolute instant. A late flip means the room says
+       * "GO" before the server is listening.
+       */
+      this.setTimer(
+        "buzzArm",
+        Math.max(0, (after.buzzOpensAt ?? Date.now()) - Date.now()),
+        () => this.dispatch({ type: "openBuzzersNow", at: Date.now() }),
       );
     }
 
@@ -1014,7 +1060,22 @@ export class Room {
     }
 
     if (!before.buzzersOpen && after.buzzersOpen) {
-      this.buzzOpenedAt = Date.now();
+      /*
+       * Presses are measured from the instant the room was counted down to,
+       * not from the instant this process got round to flipping the flag.
+       *
+       * Those differ by however late `setTimeout` was, which under load is
+       * tens of milliseconds. Measuring from the late flip pushed every fast
+       * reaction below zero, where the clamp in `registerBuzz` piles them all
+       * onto `offsetMs: 0` - and a stable sort then breaks that tie by packet
+       * arrival order, which is exactly "best wifi wins" and exactly what the
+       * grace window exists to prevent.
+       *
+       * `min` because the host can cut the count short: then the real open is
+       * now, and the scheduled instant is still in the future.
+       */
+      this.buzzOpenedAt = Math.min(this.armedFor || Date.now(), Date.now());
+      this.armedFor = 0;
       this.broadcastEvent({ kind: "buzzersOpen" });
       this.setTimer("buzzWindow", BUZZ_WINDOW_MS, () =>
         this.dispatch({ type: "buzzWindowExpired" }),

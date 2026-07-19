@@ -26,6 +26,7 @@ import "./buzz.css";
 
 import { audio } from "../audio/cues.js";
 import { h } from "../client/dom.js";
+import { handlerDelayMs } from "../client/clock.js";
 import { mountSurface, type RenderContext } from "../client/surface.js";
 import { startTheme } from "../client/theme.js";
 import {
@@ -77,11 +78,40 @@ let earlyPresses: EarlyPressTally = NO_EARLY_PRESSES;
 document.addEventListener("pointerdown", () => audio.unlock(), { once: true });
 
 function press(view: ClientView, context: RenderContext, redraw: () => void) {
-  return () => {
+  return (event?: Event) => {
     if (!view.clue) return;
-    const now = context.serverNow();
+    /*
+     * When the finger landed, not when this function got to run.
+     *
+     * The two differ by however long the main thread was busy - and on a phone
+     * holding a full-screen button that has just been rebuilt, that is
+     * routinely tens of milliseconds. Charging it to the player's reaction time
+     * penalises slower handsets for being slow, which is the same unfairness as
+     * penalising a slower connection for being slow, arriving by a different
+     * road. The browser records the real instant on the event; subtract the gap.
+     */
+    const now = context.serverNow() - (event ? handlerDelayMs(event) : 0);
 
-    if (!view.me?.canBuzz) {
+    /*
+     * This phone's own arming instant, which it knows in advance.
+     *
+     * The count-in counts down to `buzzOpensAt`, an absolute instant on the
+     * server's clock that every device already has. Waiting for `canBuzz` -
+     * which only becomes true when the "buzzers are open" broadcast lands -
+     * meant the go-signal travelled over the wifi while the press time was
+     * measured on a synchronised clock, so the network delay was charged to
+     * the player twice: once waiting for permission, once in their offset. A
+     * phone one hop further from the router lost every close race, which is
+     * the precise unfairness the clock sync was built to remove.
+     *
+     * So the phone arms itself. `registerBuzz` accepts a press that beats the
+     * server's own timer, and the reducer still refuses anything genuinely
+     * early - this trusts the deadline, not the client.
+     */
+    const arms = armsAt(view, earlyPresses.penaltyMs);
+    const armed = arms !== null && now >= arms;
+
+    if (!view.me?.canBuzz && !(armed && view.phase === "clue" && view.buzzArming)) {
       // A press during a *race's* count-in is what the handicap prices. A
       // Daily Double's buy-in counts nobody down to a winner, so pressing
       // through its count-in costs nothing and is not worth a packet.
@@ -101,7 +131,6 @@ function press(view: ClientView, context: RenderContext, redraw: () => void) {
     // Live for the room, but this phone is still serving its handicap. Treated
     // exactly like any other too-early press: knocked, never sent, and never
     // charged again - one mistimed jab must not spiral into losing the clue.
-    const arms = armsAt(view, earlyPresses.penaltyMs);
     if (arms !== null && now < arms) return nudgeTooEarly();
 
     // Stamp the press against the server's clock, not this phone's, so a slow
