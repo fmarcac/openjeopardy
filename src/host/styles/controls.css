@@ -19,11 +19,20 @@
   border: 1px solid var(--line);
   transition:
     background var(--dur-quick),
-    border-color var(--dur-quick);
+    border-color var(--dur-quick),
+    transform 90ms var(--ease-out);
 }
 
 .btn:hover:not(:disabled) {
   background: var(--surface-3);
+  transform: translateY(-1px);
+}
+
+/* Press gives way under the cursor. The cockpit is worked at speed and a
+   control that never acknowledges a click gets clicked twice. */
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+  transition-duration: 40ms;
 }
 
 .btn:disabled {
@@ -94,6 +103,19 @@
 .judge__btn--wrong:hover:not(:disabled) {
   color: var(--text-on-accent);
   background: var(--danger);
+}
+
+/* The ruling buttons take the press hardest - they are the ones being hit
+   under time pressure, often without looking. */
+.judge__btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.judge__btn {
+  transition:
+    color var(--dur-quick),
+    background var(--dur-quick),
+    transform 80ms var(--ease-out);
 }
 
 .judge__btn:disabled {

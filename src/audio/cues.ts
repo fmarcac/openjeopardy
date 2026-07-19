@@ -1,13 +1,22 @@
 /**
- * Every sound in the game, synthesized at runtime. No audio files ship with
- * this project and none are fetched.
+ * Every sound in the game.
  *
- * That is partly a nicety - no assets, no loading, no CORS - and partly a legal
- * necessity: the show's cues, and the Final Jeopardy! think music in particular,
- * are somebody's copyrighted property. The think cue below is an original waltz
- * written to fill the same 30 seconds and do the same job to a room. It is not
- * a transcription of anything.
+ * Two sources, in that order of preference:
+ *
+ *   1. **Recordings** in `public/audio/` - the theme, the time-up sting, the
+ *      right/wrong answer cues, and the Daily Double. See `samples.ts`.
+ *   2. **Synthesis**, for everything else, and for anything in (1) whose file
+ *      is absent. Nothing here fails to make a sound because a file is missing.
+ *
+ * The synthesized cues below - including an original 30-second waltz for the
+ * Final Jeopardy! think music - were written when the project shipped no audio
+ * at all. They are kept because they are the fallback, and because they are the
+ * only sounds here that are unambiguously ours to distribute: the recordings
+ * are the broadcast's, which is fine in a living room and is not fine on a
+ * public URL.
  */
+
+import { SampleBank, type Playing } from "./samples.js";
 
 type Wave = OscillatorType;
 
@@ -61,9 +70,20 @@ const n = (name: string): number => NOTES[name] ?? 440;
 export class AudioEngine {
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
-  /** Nodes belonging to the think cue, so it can be stopped early. */
+  /** Nodes belonging to the synthesized think cue, so it can be stopped early. */
   private thinkNodes: AudioScheduledSourceNode[] = [];
   private muted = false;
+
+  private readonly samples = new SampleBank(
+    () => this.context,
+    () => this.master,
+  );
+  /**
+   * The one long piece that can be playing: the think music, under either an
+   * answer clock or Final Jeopardy!. Held as a single slot because two copies
+   * of a 32-second bed overlapping is the worst sound this app can make.
+   */
+  private music: Playing | null = null;
 
   /**
    * Browsers require a user gesture before audio will play. The host clicking
@@ -82,6 +102,14 @@ export class AudioEngine {
       this.master.connect(this.context.destination);
     }
     void this.context.resume();
+    // Decoding needs a context, and a context needs a gesture - so the
+    // recordings can only start loading from here.
+    void this.samples.load();
+  }
+
+  /** Whether the recordings are available, for anything that wants to say so. */
+  hasRecordings(): boolean {
+    return this.samples.has("theme");
   }
 
   setMuted(muted: boolean): void {
@@ -167,6 +195,10 @@ export class AudioEngine {
 
   /** Correct. Two notes up - the shape of "yes". */
   correct(): void {
+    if (this.samples.has("correct")) {
+      this.samples.play("correct", { gain: 0.9 });
+      return;
+    }
     this.tone({ freq: n("E5"), dur: 0.12, type: "sine", gain: 0.28 });
     this.tone({ freq: n("A5"), at: 0.1, dur: 0.34, type: "sine", gain: 0.3 });
     this.tone({
@@ -180,6 +212,10 @@ export class AudioEngine {
 
   /** Wrong. A flat descending pair, deliberately unmusical. */
   wrong(): void {
+    if (this.samples.has("incorrect")) {
+      this.samples.play("incorrect", { gain: 0.9 });
+      return;
+    }
     this.tone({
       freq: n("E3"),
       dur: 0.34,
@@ -192,6 +228,12 @@ export class AudioEngine {
 
   /** Out of time. Harsher than a wrong answer, and longer. */
   timeUp(): void {
+    // Whatever was under the clock stops first - the sting is the point.
+    this.stopMusic(0.08);
+    if (this.samples.has("times-up")) {
+      this.samples.play("times-up", { gain: 1 });
+      return;
+    }
     this.tone({
       freq: 180,
       dur: 0.55,
@@ -232,6 +274,10 @@ export class AudioEngine {
 
   /** Daily Double. The one genuinely loud moment on the board. */
   dailyDouble(): void {
+    if (this.samples.has("daily-double")) {
+      this.samples.play("daily-double", { gain: 0.85 });
+      return;
+    }
     const riff = ["C4", "E4", "G4", "C5", "E5", "G5", "C6"];
     riff.forEach((note, i) => {
       this.tone({
@@ -268,6 +314,33 @@ export class AudioEngine {
         gain: 0.14,
       });
     });
+  }
+
+  /**
+   * The think music, under a clock.
+   *
+   * Used in both places a room sits and waits: the 25 seconds somebody has to
+   * answer after ringing in, and the 30 seconds of Final Jeopardy!. It is one
+   * slot - starting it twice restarts it rather than stacking two beds.
+   *
+   * `from` lets the answer clock drop into the middle of the theme instead of
+   * always opening with the same four bars, which after a dozen clues is the
+   * difference between atmosphere and a ringtone.
+   */
+  startMusic({ gain = 0.45, from = 0 }: { gain?: number; from?: number } = {}): void {
+    this.stopMusic(0.1);
+    if (this.samples.has("theme")) {
+      this.music = this.samples.play("theme", { gain, offset: from });
+      return;
+    }
+    // No recording: the original waltz does the same job.
+    this.finalThink();
+  }
+
+  stopMusic(fadeSeconds = 0.25): void {
+    this.music?.stop(fadeSeconds);
+    this.music = null;
+    this.stopFinalThink();
   }
 
   /**

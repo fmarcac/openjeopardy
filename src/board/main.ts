@@ -40,6 +40,7 @@ import {
 } from "./scenes/grid.js";
 import { renderIntro, renderLobby, renderRoundCard } from "./scenes/lobby.js";
 import { renderPodiums, renderWinner } from "./scenes/podiums.js";
+import { syncMusic } from "./music.js";
 
 const root = document.getElementById("app")!;
 
@@ -54,8 +55,17 @@ for (const type of ["keydown", "pointerdown"] as const) {
   window.addEventListener(type, () => audio.unlock(), { once: true });
 }
 
-/** Every cue the room hears comes from this machine. */
+/**
+ * Every cue the room hears comes from this machine.
+ *
+ * The think music is deliberately absent: it is driven from state by
+ * `syncMusic`, so a board that reconnects mid-clue still ends up with the right
+ * thing playing. Only one-shot stings belong here.
+ */
 const CUES: Record<GameEvent["kind"], () => void> = {
+  // Only ever fired for the player who actually won the buzz - a press before
+  // the buzzers are live never reaches the server, so no amount of spamming
+  // during the count-in makes a sound.
   buzz: () => audio.buzz(),
   correct: () => audio.correct(),
   wrong: () => audio.wrong(),
@@ -66,7 +76,8 @@ const CUES: Record<GameEvent["kind"], () => void> = {
   lockout: () => audio.lockout(),
   roundEnd: () => audio.roundEnd(),
   gameOver: () => audio.gameOver(),
-  finalThink: () => audio.finalThink(),
+  // Handled by syncMusic, from state.
+  finalThink: () => {},
   // The count-in is silent on purpose: the host is still reading the clue.
   buzzArming: () => {},
 };
@@ -104,7 +115,7 @@ function render(view: ClientView, context: RenderContext): Node {
     case "finalWager":
     case "finalClue":
     case "finalReveal":
-      frame.append(shell(view), renderFinal(view));
+      frame.append(shell(view), renderFinal(view, context));
       break;
     case "roundEnd":
       frame.append(
@@ -135,6 +146,8 @@ const board = mountSurface({
   signature: (view) =>
     `${viewSignature(view)}|${offline}|${qrDataUrl.length}`,
   render,
+  // Music follows the state, not the events - see `music.ts`.
+  onView: (view) => syncMusic(view),
   onWelcome: ({ joinUrl }, { refresh }) => {
     void QRCode.toDataURL(joinUrl, {
       margin: 1,

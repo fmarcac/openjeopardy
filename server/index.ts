@@ -61,13 +61,25 @@ const server = createServer((request, response) => {
 
     response.writeHead(200, {
       "content-type": MIME[extname(candidate)] ?? "application/octet-stream",
-      "cache-control": candidate.includes("/assets/")
-        ? "public, max-age=31536000, immutable"
-        : "no-cache",
+      "cache-control": cacheControl(candidate),
     });
     createReadStream(candidate).pipe(response);
   });
 });
+
+/**
+ * Vite fingerprints everything under `assets/`, so those can be cached forever.
+ *
+ * `audio/` cannot - the filenames are stable, and replacing a cue should not
+ * need a hard refresh. But it is also 600KB that six phones fetch on join, over
+ * the same wifi the game runs on, so it is not `no-cache` either. An hour is
+ * long enough to cover a game night and short enough to forget by the next one.
+ */
+function cacheControl(path: string): string {
+  if (path.includes("/assets/")) return "public, max-age=31536000, immutable";
+  if (path.includes("/audio/")) return "public, max-age=3600";
+  return "no-cache";
+}
 
 attachGameServer(server, PORT);
 
@@ -76,5 +88,24 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(`\n  \x1b[1m\x1b[38;5;220mJEOPARDY!\x1b[0m`);
   console.log(`  board    \x1b[36m${url}/\x1b[0m`);
   console.log(`  host     \x1b[36m${url}/host\x1b[0m`);
-  console.log(`  players  \x1b[36m${url}/buzz\x1b[0m\n`);
+  console.log(`  players  \x1b[36m${url}/buzz\x1b[0m`);
+  console.log(
+    `\n  \x1b[2mBuilt files, no watcher. Nothing here restarts on its own.\x1b[0m\n`,
+  );
 });
+
+/**
+ * Shut down on the first Ctrl-C rather than leaving the port bound.
+ *
+ * A game night that ends with "address already in use" and a hunt for a stray
+ * pid is a bad end to a game night.
+ */
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.on(signal, () => {
+    console.log("\n  Stopping.\n");
+    server.closeAllConnections();
+    server.close(() => process.exit(0));
+    // If a socket refuses to die, do not hang the terminal over it.
+    setTimeout(() => process.exit(0), 1_500).unref();
+  });
+}

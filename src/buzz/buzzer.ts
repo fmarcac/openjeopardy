@@ -39,6 +39,43 @@ export function nudgeTooEarly(): void {
   buzzer.classList.add("buzzer--too-early");
 }
 
+/**
+ * Where this player came in the race, and by how much.
+ *
+ * Losing a buzz is the most frustrating thing that happens to a player, and
+ * "nothing happened" is the worst possible explanation for it. Forty
+ * milliseconds is a reason. It stays on screen through the answer, so there is
+ * time to actually read it.
+ */
+function renderRace(view: ClientView): HTMLElement | null {
+  const me = view.me;
+  if (!me || view.buzzRace.length === 0) return null;
+
+  const list = h("div", { class: "race" });
+  view.buzzRace.forEach((entry, index) => {
+    const mine = entry.playerId === me.id;
+    list.append(
+      h(
+        "div",
+        { class: ["race__row", mine && "race__row--me"] },
+        h("span", { class: "race__place", text: `${index + 1}` }),
+        h("span", { class: "race__name", text: mine ? "You" : entry.name }),
+        h("span", {
+          class: "race__time",
+          text: `${Math.round(entry.offsetMs)}ms`,
+        }),
+        h("span", {
+          class: "race__gap",
+          // The winner's gap is the only one that isn't a gap.
+          text: index === 0 ? "won it" : `+${Math.round(entry.deltaMs)}ms`,
+        }),
+      ),
+    );
+  });
+
+  return list;
+}
+
 export function renderBuzzer(
   view: ClientView,
   mode: Mode,
@@ -86,7 +123,9 @@ export function renderBuzzer(
     audio.buzzersOpen();
     vibrate(70);
   }
-  if (mode === "won") vibrate([50, 40, 90]);
+  // Winning gets the longest pattern in the app. A player whose eyes are on the
+  // television has to learn it is their turn from their hand alone.
+  if (mode === "won") vibrate([60, 50, 60, 50, 180]);
   if (mode === "locked") vibrate(220);
 
   const fill = (progress: number) =>
@@ -105,10 +144,18 @@ export function renderBuzzer(
     );
   } else if (mode === "won") {
     context.countdown(view.answerDueAt, ANSWER_WINDOW_MS, (left, progress) => {
-      sub.textContent = left > 0 ? `${left.toFixed(1)}s to answer` : "Out of time";
+      sub.textContent =
+        left > 0 ? `${left.toFixed(1)}s  -  say it out loud` : "Out of time";
       fill(progress);
     });
   }
 
-  return button;
+  // The race sits over the foot of the button rather than beside it: the button
+  // is the whole screen by design, and this is a caption on it, not a rival.
+  return h(
+    "div",
+    { class: ["buzz-stage", mode === "won" && "buzz-stage--mine"] },
+    button,
+    renderRace(view),
+  );
 }

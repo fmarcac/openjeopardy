@@ -17,6 +17,19 @@
  * held sideways, and this is the one screen guaranteed to be held.
  */
 
+/*
+ * The button, and the race caption over its foot.
+ *
+ * The stage exists only so the race can be positioned against the button
+ * without being a sibling that steals height from it - the button is the whole
+ * screen, and that is not negotiable.
+ */
+.buzz-stage {
+  position: relative;
+  display: grid;
+  min-height: 0;
+}
+
 .buzzer {
   position: relative;
   display: grid;
@@ -151,14 +164,119 @@
   background-color: var(--buzz-sent-bg);
 }
 
-/* You got in. */
+/*
+ * You got in.
+ *
+ * The single most important thing this screen ever has to say, to somebody who
+ * is looking at a television and holding the phone at waist height. So it is
+ * the loudest state in the app: full green, the label at its largest, a ring
+ * that keeps breathing while the clock runs, and the longest haptic pattern
+ * here. Nobody should be able to miss their own turn.
+ */
 .buzzer--won {
   color: var(--text-on-accent);
   background-color: var(--ok);
+  animation: your-turn 1.2s ease-in-out infinite alternate;
+}
+
+.buzzer--won .buzzer__label {
+  font-size: clamp(3rem, 19vmin, 9rem);
+  animation: your-turn-label 520ms var(--ease-settle);
+}
+
+@keyframes your-turn {
+  from {
+    box-shadow: inset 0 0 0 0 rgb(255 255 255 / 0);
+  }
+  to {
+    box-shadow: inset 0 0 0 0.9rem rgb(255 255 255 / 0.28);
+  }
+}
+
+@keyframes your-turn-label {
+  0% {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+  55% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 .buzzer--won .buzzer__meter {
   background: rgb(0 0 0 / 0.3);
+}
+
+/*
+ * The buzz race for this clue.
+ *
+ * Losing a buzz is the most frustrating thing that happens to a player, and
+ * "nothing happened" is the worst available explanation. Forty milliseconds is
+ * a reason, and it stays up through the answer so there is time to read it.
+ */
+.race {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  gap: 1px;
+  padding: 0.5rem 0.6rem calc(0.9rem + env(safe-area-inset-bottom, 0px));
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  background: linear-gradient(180deg, rgb(0 0 0 / 0), rgb(0 0 0 / 0.55) 35%);
+  color: rgb(255 255 255 / 0.82);
+  pointer-events: none;
+  animation: race-in 320ms var(--ease-out) both;
+}
+
+@keyframes race-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.6rem);
+  }
+}
+
+.race__row {
+  display: grid;
+  grid-template-columns: 1.2rem minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.12rem 0.2rem;
+  border-radius: 2px;
+}
+
+/* Their own line, picked out of the list at a glance. */
+.race__row--me {
+  color: #fff;
+  font-weight: 600;
+  background: rgb(255 255 255 / 0.18);
+}
+
+.race__place {
+  opacity: 0.6;
+}
+
+.race__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.race__time {
+  font-variant-numeric: tabular-nums;
+}
+
+.race__gap {
+  min-width: 5ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
 }
 
 /* Somebody else got in. Their name fills the screen - no ambiguity about why

@@ -41,6 +41,40 @@
   color: var(--text);
 }
 
+/*
+ * The Final Jeopardy! clock, in the hand that has to type the answer.
+ *
+ * The board is counting the same thirty seconds, but a player looking down at a
+ * phone should not have to look back up to find out how long is left.
+ */
+.panel__clock {
+  font-family: var(--font-board);
+  font-weight: 800;
+  font-size: clamp(2rem, 12vmin, 3rem);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-text);
+}
+
+.panel__clock--urgent {
+  color: var(--danger);
+  animation: clock-urgent 500ms ease-in-out infinite alternate;
+}
+
+@keyframes clock-urgent {
+  to {
+    opacity: 0.5;
+  }
+}
+
+.panel__meter {
+  height: 0.35rem;
+  background: var(--accent);
+  border-radius: 2px;
+  transform-origin: left;
+  transform: scaleX(var(--fill, 0));
+}
+
 .big-input {
   width: 100%;
   padding: 0.5em 0.4em;

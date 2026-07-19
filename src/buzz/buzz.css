@@ -47,6 +47,13 @@
   padding: 0 0.25rem;
 }
 
+.buzz-head__who {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
 .buzz-head__name {
   font-family: var(--font-board);
   font-weight: 800;
@@ -57,6 +64,21 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Where they stand. Small, beside the name, never competing with the score. */
+.buzz-head__rank {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  transition: color var(--dur-flip);
+}
+
+.buzz-head__rank--lead {
+  color: var(--accent-text);
 }
 
 .buzz-head__score {

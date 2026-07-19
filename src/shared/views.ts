@@ -38,12 +38,36 @@ export interface PlayerView {
   readonly lockedOut: boolean;
   /** Milliseconds behind the player who rang in first, or null if they didn't. */
   readonly buzzDeltaMs: number | null;
+  /**
+   * How fast they were on the button: milliseconds from the buzzers going live
+   * to the press. This is the number worth showing a room - a delta of `+0.02s`
+   * says who won, but `184ms` says how quick somebody actually is.
+   */
+  readonly buzzOffsetMs: number | null;
+  /** Standing by score, 1 = leading. Tied players share a place. */
+  readonly rank: number;
   /** Present on the host's view only, once wagers are locked in. */
   readonly wager?: number;
   readonly hasWagered?: boolean;
   readonly finalResponse?: string;
   readonly hasResponded?: boolean;
   readonly isFinalist?: boolean;
+}
+
+/**
+ * One line of the buzz race for the clue on screen, fastest first.
+ *
+ * Not secret: the board already shows this to the whole room, so a phone
+ * receiving it learns nothing it could not see by looking up. It exists because
+ * the player who lost by 40ms deserves to know it was 40ms.
+ */
+export interface BuzzRaceEntry {
+  readonly playerId: string;
+  readonly name: string;
+  /** Milliseconds from the buzzers going live to the press. */
+  readonly offsetMs: number;
+  /** Milliseconds behind the player who got in first. Zero for the winner. */
+  readonly deltaMs: number;
 }
 
 export interface TileView {
@@ -97,6 +121,10 @@ export interface MeView {
   readonly name: string;
   readonly score: number;
   readonly colorIndex: number;
+  /** Standing by score, 1 = leading. Tied players share a place. */
+  readonly rank: number;
+  /** How many players are in the game, so a rank can be read as "2 of 5". */
+  readonly fieldSize: number;
   readonly canBuzz: boolean;
   readonly isAnswering: boolean;
   readonly lockedOut: boolean;
@@ -146,6 +174,10 @@ export interface ClientView {
   readonly buzzOpensAt: number | null;
   readonly buzzClosesAt: number | null;
   readonly answerDueAt: number | null;
+  /** The Final Jeopardy! think clock. Advisory - nothing is scored on it. */
+  readonly finalDueAt: number | null;
+  /** Who rang in on the clue on screen, fastest first. Empty between clues. */
+  readonly buzzRace: readonly BuzzRaceEntry[];
   readonly final: FinalView | null;
   readonly me: MeView | null;
 }
@@ -160,10 +192,47 @@ function buzzDeltas(state: GameState): Map<string, number> {
   return deltas;
 }
 
+function buzzRace(state: GameState): BuzzRaceEntry[] {
+  const first = state.buzzQueue[0];
+  if (!first) return [];
+  return state.buzzQueue.map((entry) => ({
+    playerId: entry.playerId,
+    name:
+      state.players.find((player) => player.id === entry.playerId)?.name ?? "",
+    offsetMs: entry.offsetMs,
+    deltaMs: entry.offsetMs - first.offsetMs,
+  }));
+}
+
+/**
+ * Standing by score, 1 = leading, ties sharing a place.
+ *
+ * Competition ranking rather than dense: two players tied for first are both
+ * 1st and the next is 3rd, because that is what a scoreboard means. Everyone is
+ * ranked, including players in the red - the point is to know where you stand.
+ */
+function ranks(state: GameState): Map<string, number> {
+  const ordered = [...state.players].sort((a, b) => b.score - a.score);
+  const places = new Map<string, number>();
+  let place = 0;
+  let previousScore: number | null = null;
+
+  ordered.forEach((player, index) => {
+    if (previousScore === null || player.score !== previousScore) {
+      place = index + 1;
+      previousScore = player.score;
+    }
+    places.set(player.id, place);
+  });
+
+  return places;
+}
+
 function projectPlayer(
   state: GameState,
   player: Player,
   deltas: Map<string, number>,
+  places: Map<string, number>,
   includePrivate: boolean,
   isBot: boolean,
 ): PlayerView {
@@ -180,6 +249,10 @@ function projectPlayer(
     isAnswering: state.answeringPlayerId === player.id,
     lockedOut: state.lockedOutPlayerIds.includes(player.id),
     buzzDeltaMs: deltas.get(player.id) ?? null,
+    buzzOffsetMs:
+      state.buzzQueue.find((entry) => entry.playerId === player.id)?.offsetMs ??
+      null,
+    rank: places.get(player.id) ?? 1,
   };
 
   // Whether someone has *submitted* is public - it's the "waiting on Priya"
@@ -303,7 +376,11 @@ function projectFinal(state: GameState, surface: Surface): FinalView | null {
   };
 }
 
-function projectMe(state: GameState, playerId: string | null): MeView | null {
+function projectMe(
+  state: GameState,
+  playerId: string | null,
+  places: Map<string, number>,
+): MeView | null {
   if (!playerId) return null;
   const player = state.players.find((p) => p.id === playerId);
   if (!player) return null;
@@ -334,6 +411,8 @@ function projectMe(state: GameState, playerId: string | null): MeView | null {
     name: player.name,
     score: player.score,
     colorIndex: player.colorIndex,
+    rank: places.get(player.id) ?? 1,
+    fieldSize: state.players.length,
     canBuzz:
       state.phase === "clue" &&
       state.buzzersOpen &&
@@ -379,6 +458,7 @@ export function project(
   extras: ProjectionExtras = {},
 ): ClientView {
   const deltas = buzzDeltas(state);
+  const places = ranks(state);
   const includePrivate = surface === "host";
   const { bank, botIds, testMode = false } = extras;
 
@@ -401,6 +481,7 @@ export function project(
         state,
         player,
         deltas,
+        places,
         includePrivate,
         botIds?.has(player.id) ?? false,
       ),
@@ -412,7 +493,9 @@ export function project(
     buzzOpensAt: state.buzzOpensAt,
     buzzClosesAt: state.buzzClosesAt,
     answerDueAt: state.answerDueAt,
+    finalDueAt: state.finalDueAt,
+    buzzRace: buzzRace(state),
     final: projectFinal(state, surface),
-    me: surface === "buzz" ? projectMe(state, playerId) : null,
+    me: surface === "buzz" ? projectMe(state, playerId, places) : null,
   };
 }

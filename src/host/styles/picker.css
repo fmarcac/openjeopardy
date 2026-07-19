@@ -46,7 +46,12 @@
   font-variant-numeric: tabular-nums;
   transition:
     background-color var(--dur-quick),
-    color var(--dur-quick);
+    color var(--dur-quick),
+    transform 80ms var(--ease-out);
+}
+
+.picker__cell:active:not(:disabled) {
+  transform: scale(0.94);
 }
 
 .picker__cell:hover:not(:disabled) {

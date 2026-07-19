@@ -17,7 +17,11 @@ import {
   type GameState,
   type Player,
 } from "./rules.js";
-import { project, type ProjectionExtras } from "./views.js";
+import {
+  project,
+  type ClientView,
+  type ProjectionExtras,
+} from "./views.js";
 
 // --- Fixtures ---------------------------------------------------------------
 
@@ -828,6 +832,162 @@ describe("room fields", () => {
       expect(view.buzzOpensAt).toBeNull();
       expect(view.buzzClosesAt).toBeNull();
       expect(view.answerDueAt).toBe(15_000 + 25_000);
+    }
+  });
+});
+
+/**
+ * Standings, the buzz race, and the Final clock.
+ *
+ * All three are things the room reads off a screen mid-game, so the thing worth
+ * pinning down is the edges: ties, players who never rang in, and the moments a
+ * clock should be absent rather than zero.
+ */
+describe("standings", () => {
+  function scored(...scores: number[]): ClientView {
+    const state: GameState = {
+      ...initialState("TEST"),
+      players: scores.map((score, index) => ({
+        id: `p${index}`,
+        name: `P${index}`,
+        score,
+        connected: true,
+        kind: "phone" as const,
+        colorIndex: index,
+      })),
+    };
+    return project(state, "board", null, "http://test.local/buzz");
+  }
+
+  it("ranks the leader first", () => {
+    const view = scored(100, 900, 500);
+    expect(view.players.map((player) => player.rank)).toEqual([3, 1, 2]);
+  });
+
+  /**
+   * Competition ranking, not dense: two players tied for first are both 1st and
+   * the next is 3rd, because that is what a scoreboard means.
+   */
+  it("gives tied players the same place and skips the one after", () => {
+    const view = scored(500, 500, 100);
+    expect(view.players.map((player) => player.rank)).toEqual([1, 1, 3]);
+  });
+
+  it("ranks players in the red rather than dropping them", () => {
+    const view = scored(-400, 200);
+    expect(view.players.map((player) => player.rank)).toEqual([2, 1]);
+  });
+
+  it("makes everybody first when nobody has scored", () => {
+    const view = scored(0, 0, 0);
+    expect(view.players.map((player) => player.rank)).toEqual([1, 1, 1]);
+  });
+
+  it("tells a phone its own place and the size of the field", () => {
+    const state: GameState = {
+      ...initialState("TEST"),
+      players: [
+        {
+          id: "p0",
+          name: "A",
+          score: 100,
+          connected: true,
+          kind: "phone",
+          colorIndex: 0,
+        },
+        {
+          id: "p1",
+          name: "B",
+          score: 900,
+          connected: true,
+          kind: "phone",
+          colorIndex: 1,
+        },
+      ],
+    };
+    const me = project(state, "buzz", "p0", "u").me;
+    expect(me?.rank).toBe(2);
+    expect(me?.fieldSize).toBe(2);
+  });
+});
+
+describe("the buzz race", () => {
+  function raced(...queue: { playerId: string; offsetMs: number }[]) {
+    const state: GameState = {
+      ...initialState("TEST"),
+      players: ["a", "b", "c"].map((id, index) => ({
+        id,
+        name: id.toUpperCase(),
+        score: 0,
+        connected: true,
+        kind: "phone" as const,
+        colorIndex: index,
+      })),
+      buzzQueue: queue,
+    };
+    return state;
+  }
+
+  it("is empty between clues", () => {
+    const view = project(raced(), "buzz", "a", "u");
+    expect(view.buzzRace).toEqual([]);
+  });
+
+  it("lists everyone who rang in, fastest first, with their own time", () => {
+    const state = raced(
+      { playerId: "a", offsetMs: 184 },
+      { playerId: "b", offsetMs: 267 },
+    );
+    const race = project(state, "buzz", "b", "u").buzzRace;
+    expect(race.map((entry) => entry.name)).toEqual(["A", "B"]);
+    expect(race.map((entry) => entry.offsetMs)).toEqual([184, 267]);
+  });
+
+  /** The gap is what the losing player wants: how close was it, exactly. */
+  it("measures every gap from the winner, who is at zero", () => {
+    const state = raced(
+      { playerId: "a", offsetMs: 184 },
+      { playerId: "b", offsetMs: 267 },
+      { playerId: "c", offsetMs: 500 },
+    );
+    const race = project(state, "buzz", "c", "u").buzzRace;
+    expect(race.map((entry) => entry.deltaMs)).toEqual([0, 83, 316]);
+  });
+
+  it("reaches the phone as well as the board - it is not a secret", () => {
+    const state = raced({ playerId: "a", offsetMs: 200 });
+    for (const surface of ["board", "host", "buzz"] as const) {
+      expect(project(state, surface, "a", "u").buzzRace).toHaveLength(1);
+    }
+  });
+
+  it("carries each player's own reaction time onto their player view", () => {
+    const state = raced(
+      { playerId: "a", offsetMs: 184 },
+      { playerId: "b", offsetMs: 267 },
+    );
+    const players = project(state, "host", null, "u").players;
+    expect(players.find((p) => p.id === "a")?.buzzOffsetMs).toBe(184);
+    expect(players.find((p) => p.id === "b")?.buzzOffsetMs).toBe(267);
+    // Somebody who never rang in has no time, which is not the same as zero.
+    expect(players.find((p) => p.id === "c")?.buzzOffsetMs).toBeNull();
+  });
+});
+
+describe("the Final Jeopardy! clock", () => {
+  it("is absent until the clue is on screen", () => {
+    const state: GameState = { ...initialState("TEST"), phase: "finalWager" };
+    expect(project(state, "board", null, "u").finalDueAt).toBeNull();
+  });
+
+  it("reaches every surface, so they all count the same thirty seconds", () => {
+    const state: GameState = {
+      ...initialState("TEST"),
+      phase: "finalClue",
+      finalDueAt: 1_234_567,
+    };
+    for (const surface of ["board", "host", "buzz"] as const) {
+      expect(project(state, surface, null, "u").finalDueAt).toBe(1_234_567);
     }
   });
 });

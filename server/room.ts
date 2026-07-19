@@ -431,7 +431,7 @@ export class Room {
         return;
 
       case "revealFinalClue":
-        this.dispatch({ type: "revealFinalClue" });
+        this.dispatch({ type: "revealFinalClue", at: Date.now() });
         return;
 
       case "resetGame":
@@ -441,7 +441,21 @@ export class Room {
         this.dispatch(action as Action);
         return;
 
-      case "backToBoard":
+      case "backToBoard": {
+        this.clearTimers();
+        // Drawn here rather than in the reducer, which stays pure. It is used
+        // only when whoever held the board got their own pick wrong.
+        const others = this.state.players.filter(
+          (player) => player.id !== this.state.controlPlayerId,
+        );
+        const drawn = others[Math.floor(Math.random() * others.length)];
+        this.dispatch({
+          type: "backToBoard",
+          ...(drawn ? { nextPickerId: drawn.id } : {}),
+        });
+        return;
+      }
+
       case "nextRound":
         this.clearTimers();
         this.dispatch(action as Action);

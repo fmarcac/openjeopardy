@@ -67,6 +67,28 @@
   max-width: 20ch;
 }
 
+/*
+ * The clue arrives after the panel it grew out of has settled.
+ *
+ * Gated on `:not(.clue--settled)` for the same reason the zoom is: the board
+ * rebuilds its DOM on every state push, so an ungated entrance would re-run the
+ * text the instant somebody buzzes.
+ */
+.clue:not(.clue--settled) .clue__text {
+  animation: clue-text-in 420ms var(--ease-out) 160ms backwards;
+}
+
+@keyframes clue-text-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.6rem) scale(0.985);
+  }
+}
+
+.clue:not(.clue--settled) .clue__meta {
+  animation: rise 340ms var(--ease-out) 80ms backwards;
+}
+
 .clue__media {
   max-height: 40dvh;
   max-width: min(70vw, 900px);

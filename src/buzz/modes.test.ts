@@ -36,6 +36,8 @@ function view(
     buzzOpensAt: null,
     buzzClosesAt: null,
     answerDueAt: null,
+    finalDueAt: null,
+    buzzRace: [],
     final: null,
     me: me
       ? {
@@ -43,6 +45,8 @@ function view(
           name: "Marc",
           score: 0,
           colorIndex: 0,
+          rank: 1,
+          fieldSize: 1,
           canBuzz: false,
           isAnswering: false,
           lockedOut: false,

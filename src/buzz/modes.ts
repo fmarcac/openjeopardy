@@ -28,7 +28,9 @@ export const COPY: Record<Mode, { label: string; sub: string }> = {
   arming: { label: "", sub: "Get ready" },
   open: { label: "Buzz", sub: "Now" },
   sent: { label: "In", sub: "Working out who was first" },
-  won: { label: "You're in", sub: "Answer out loud" },
+  // The one state a player must not be able to misread from across the room,
+  // holding the phone at waist height, with the television in front of them.
+  won: { label: "YOUR TURN", sub: "Say it out loud" },
   beaten: { label: "", sub: "got in first" },
   locked: { label: "Locked out", sub: "Sit this clue out" },
 };

@@ -860,3 +860,206 @@ describe("the category showcase", () => {
     expect(reduce(state, { type: "advanceIntro" })).toBe(state);
   });
 });
+
+/**
+ * Who answers next, and who picks next.
+ *
+ * Both of these exist to stop one player monopolising the game by being wrong:
+ * the queue means a near-miss earns the next go rather than another race, and
+ * losing the board on your own pick means a cold streak cannot hold a column.
+ */
+describe("working down the buzz queue", () => {
+  /** Three players, all of whom rang in, in a known order. */
+  function raced(): GameState {
+    let state = seated([player("a", 0), player("b", 0), player("c", 0)]);
+    return run(
+      state,
+      { type: "pickClue", clueId: "r0c0q0" },
+      ...OPEN_BUZZERS,
+      { type: "buzz", playerId: "a", offsetMs: 180 },
+      { type: "buzz", playerId: "b", offsetMs: 240 },
+      { type: "buzz", playerId: "c", offsetMs: 700 },
+      { type: "resolveBuzz" },
+    );
+  }
+
+  it("asks the fastest first", () => {
+    expect(raced().answeringPlayerId).toBe("a");
+  });
+
+  /** The whole point: b was 60ms behind, so b is next - no second race. */
+  it("hands a miss straight to whoever was next fastest", () => {
+    const state = run(raced(), { type: "judge", correct: false });
+    expect(state.answeringPlayerId).toBe("b");
+    expect(state.buzzersOpen).toBe(false);
+    expect(state.buzzArming).toBe(false);
+  });
+
+  it("starts a fresh answer clock for each player it hands to", () => {
+    const state = run(raced(), { type: "judge", correct: false, at: 5_000 });
+    expect(state.answerDueAt).toBe(5_000 + ANSWER_WINDOW_MS);
+  });
+
+  it("works all the way down the queue", () => {
+    let state = run(raced(), { type: "judge", correct: false });
+    expect(state.answeringPlayerId).toBe("b");
+    state = run(state, { type: "judge", correct: false });
+    expect(state.answeringPlayerId).toBe("c");
+  });
+
+  /** A player who has already answered is out of this clue for good. */
+  it("never comes back to someone who already missed", () => {
+    let state = run(raced(), { type: "judge", correct: false });
+    state = run(state, { type: "judge", correct: false });
+    expect(state.lockedOutPlayerIds).toEqual(["a", "b"]);
+    expect(state.answeringPlayerId).toBe("c");
+  });
+
+  it("refuses a second buzz from a player who already rang in", () => {
+    const state = raced();
+    const again = reduce(state, { type: "buzz", playerId: "b", offsetMs: 900 });
+    expect(again).toBe(state);
+  });
+
+  it("refuses a buzz from someone locked out of this clue", () => {
+    const state = run(raced(), { type: "judge", correct: false });
+    const again = reduce(state, { type: "buzz", playerId: "a", offsetMs: 900 });
+    expect(again).toBe(state);
+  });
+
+  /**
+   * Once the original race is exhausted the clue goes back to the room - but
+   * only to players who never rang in, and only after the count-in.
+   */
+  it("reopens to the room once the queue runs out", () => {
+    let state = seated([player("a", 0), player("b", 0)]);
+    state = run(
+      state,
+      { type: "pickClue", clueId: "r0c0q0" },
+      ...OPEN_BUZZERS,
+      { type: "buzz", playerId: "a", offsetMs: 100 },
+      { type: "resolveBuzz" },
+      { type: "judge", correct: false, at: 9_000 },
+    );
+
+    expect(state.answeringPlayerId).toBeNull();
+    expect(state.buzzArming).toBe(true);
+    expect(state.buzzOpensAt).toBe(9_000 + BUZZ_ARM_MS);
+    expect(state.buzzQueue).toHaveLength(0);
+  });
+
+  it("resolves the clue when the queue and the room are both exhausted", () => {
+    let state = seated([player("a", 0), player("b", 0)]);
+    state = run(
+      state,
+      { type: "pickClue", clueId: "r0c0q0" },
+      ...OPEN_BUZZERS,
+      { type: "buzz", playerId: "a", offsetMs: 100 },
+      { type: "buzz", playerId: "b", offsetMs: 200 },
+      { type: "resolveBuzz" },
+      { type: "judge", correct: false },
+      { type: "judge", correct: false },
+    );
+
+    expect(state.phase).toBe("clueResolved");
+    expect(state.answerRevealed).toBe(true);
+  });
+});
+
+describe("losing the board on your own pick", () => {
+  /** A state where `a` holds the board and has just got their own clue wrong. */
+  function holderMissed(): GameState {
+    let state = seated([player("a", 0), player("b", 0), player("c", 0)]);
+    state = { ...state, controlPlayerId: "a" };
+    return run(
+      state,
+      { type: "pickClue", clueId: "r0c0q0" },
+      ...OPEN_BUZZERS,
+      { type: "buzz", playerId: "a", offsetMs: 100 },
+      { type: "resolveBuzz" },
+      { type: "judge", correct: false },
+      { type: "revealAnswer" },
+    );
+  }
+
+  it("passes the board to the drawn player", () => {
+    const state = run(holderMissed(), {
+      type: "backToBoard",
+      nextPickerId: "c",
+    });
+    expect(state.controlPlayerId).toBe("c");
+  });
+
+  /** Without a draw there is nobody to give it to, so it stays put. */
+  it("keeps the board when no replacement was drawn", () => {
+    const state = run(holderMissed(), { type: "backToBoard" });
+    expect(state.controlPlayerId).toBe("a");
+  });
+
+  it("ignores a draw that names the player who just missed", () => {
+    const state = run(holderMissed(), {
+      type: "backToBoard",
+      nextPickerId: "a",
+    });
+    expect(state.controlPlayerId).toBe("a");
+  });
+
+  it("ignores a draw naming somebody who is not in the room", () => {
+    const state = run(holderMissed(), {
+      type: "backToBoard",
+      nextPickerId: "nobody",
+    });
+    expect(state.controlPlayerId).toBe("a");
+  });
+
+  /** Answering correctly is how you keep the board - that has not changed. */
+  it("leaves the board with a holder who got it right", () => {
+    let state = seated([player("a", 0), player("b", 0)]);
+    state = { ...state, controlPlayerId: "a" };
+    state = run(
+      state,
+      { type: "pickClue", clueId: "r0c0q0" },
+      ...OPEN_BUZZERS,
+      { type: "buzz", playerId: "a", offsetMs: 100 },
+      { type: "resolveBuzz" },
+      { type: "judge", correct: true },
+      { type: "backToBoard", nextPickerId: "b" },
+    );
+    expect(state.controlPlayerId).toBe("a");
+  });
+
+  /** Somebody else answering correctly takes the board, as it always did. */
+  it("hands the board to whoever answered correctly", () => {
+    let state = seated([player("a", 0), player("b", 0), player("c", 0)]);
+    state = { ...state, controlPlayerId: "a" };
+    state = run(
+      state,
+      { type: "pickClue", clueId: "r0c0q0" },
+      ...OPEN_BUZZERS,
+      { type: "buzz", playerId: "a", offsetMs: 100 },
+      { type: "buzz", playerId: "b", offsetMs: 150 },
+      { type: "resolveBuzz" },
+      { type: "judge", correct: false },
+      { type: "judge", correct: true },
+      { type: "backToBoard", nextPickerId: "c" },
+    );
+    expect(state.controlPlayerId).toBe("b");
+  });
+
+  /**
+   * A clue nobody rang in on is not a miss. The holder keeps the board rather
+   * than being punished for a question the whole room ducked.
+   */
+  it("keeps the board when nobody rang in at all", () => {
+    let state = seated([player("a", 0), player("b", 0)]);
+    state = { ...state, controlPlayerId: "a" };
+    state = run(
+      state,
+      { type: "pickClue", clueId: "r0c0q0" },
+      ...OPEN_BUZZERS,
+      { type: "buzzWindowExpired" },
+      { type: "backToBoard", nextPickerId: "b" },
+    );
+    expect(state.controlPlayerId).toBe("a");
+  });
+});

@@ -2,6 +2,8 @@
 
 import { h } from "../../client/dom.js";
 import { playerTint } from "../../client/format.js";
+import type { RenderContext } from "../../client/surface.js";
+import { FINAL_THINK_MS } from "../../shared/protocol.js";
 import type { ClientView } from "../../shared/views.js";
 
 /** `Priya - wagering` / `Priya - in`, the room's "who are we waiting on" strip. */
@@ -27,7 +29,43 @@ function chips(
   );
 }
 
-export function renderFinal(view: ClientView): HTMLElement {
+/**
+ * The thirty seconds.
+ *
+ * The think music has always been the clock on the show, but a room that can
+ * hear it still cannot tell whether there are twenty seconds left or three -
+ * so it gets a number and a draining ring as well.
+ *
+ * Advisory, like the answer clock: it turns red and the sting plays, but
+ * nothing is scored on it. The ruling stays the host's.
+ */
+function renderFinalClock(
+  view: ClientView,
+  context: RenderContext,
+): HTMLElement {
+  const value = h("div", { class: "countdown__value", text: "" });
+  const fill = h("div", { class: "countdown__fill" });
+  const clock = h(
+    "div",
+    { class: "countdown countdown--wide" },
+    h("div", { class: "countdown__label", text: "Vrijeme za odgovor" }),
+    value,
+    h("div", { class: "countdown__bar" }, fill),
+  );
+
+  context.countdown(view.finalDueAt, FINAL_THINK_MS, (left, progress) => {
+    value.textContent = left > 0 ? `${left.toFixed(1)}s` : "Vrijeme je!";
+    value.classList.toggle("countdown__value--urgent", left > 0 && left < 6);
+    fill.style.setProperty("--fill", String(progress));
+  });
+
+  return clock;
+}
+
+export function renderFinal(
+  view: ClientView,
+  context: RenderContext,
+): HTMLElement {
   const final = view.final;
   if (!final) return h("div");
 
@@ -50,6 +88,7 @@ export function renderFinal(view: ClientView): HTMLElement {
       );
     middle.append(
       h("div", { class: "clue__text", text: final.text ?? "" }),
+      renderFinalClock(view, context),
       chips(
         view,
         (player) => Boolean(player.hasResponded),

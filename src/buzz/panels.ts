@@ -7,6 +7,7 @@ import { audio } from "../audio/cues.js";
 import { h } from "../client/dom.js";
 import { money, playerTint } from "../client/format.js";
 import type { RenderContext } from "../client/surface.js";
+import { FINAL_THINK_MS } from "../shared/protocol.js";
 import type { ClientView } from "../shared/views.js";
 
 /** Enter submits, on every input on this screen - a phone keyboard has no Tab. */
@@ -16,14 +17,35 @@ function submitOnEnter(input: HTMLInputElement, submit: () => void): void {
   });
 }
 
+/** The ordinal a place is shown as. */
+function place(rank: number): string {
+  if (rank === 1) return "1st";
+  if (rank === 2) return "2nd";
+  if (rank === 3) return "3rd";
+  return `${rank}th`;
+}
+
 export function renderHeader(view: ClientView): HTMLElement {
   const me = view.me!;
+  // A place is meaningless in a room of one, and before anybody has scored.
+  const ranked = me.fieldSize > 1 && view.phase !== "lobby";
+
   return h(
     "div",
     { class: "buzz-head", style: playerTint(me.colorIndex) },
-    h("div", { class: "buzz-head__name", text: me.name }),
+    h(
+      "div",
+      { class: "buzz-head__who" },
+      h("div", { class: "buzz-head__name", text: me.name }),
+      ranked
+        ? h("div", {
+            class: ["buzz-head__rank", me.rank === 1 && "buzz-head__rank--lead"],
+            text: `${place(me.rank)} of ${me.fieldSize}`,
+          })
+        : null,
+    ),
     h("div", {
-      class: `buzz-head__score${me.score < 0 ? " buzz-head__score--negative" : ""}`,
+      class: ["buzz-head__score", me.score < 0 && "buzz-head__score--negative"],
       text: money(me.score),
     }),
   );
@@ -84,6 +106,17 @@ export function renderFinalResponse(
   };
   submitOnEnter(input, submit);
 
+  // The same thirty seconds the board is counting, in the hand that has to type
+  // the answer - a player looking down at a phone should not have to look back
+  // up to find out how long is left.
+  const seconds = h("div", { class: "panel__clock", text: "" });
+  const meter = h("div", { class: "panel__meter" });
+  context.countdown(view.finalDueAt, FINAL_THINK_MS, (left, progress) => {
+    seconds.textContent = left > 0 ? `${Math.ceil(left)}s` : "Time";
+    seconds.classList.toggle("panel__clock--urgent", left > 0 && left < 6);
+    meter.style.setProperty("--fill", String(progress));
+  });
+
   return h(
     "div",
     { class: "panel" },
@@ -91,6 +124,8 @@ export function renderFinalResponse(
     view.final?.text
       ? h("div", { class: "panel__clue", text: view.final.text })
       : null,
+    seconds,
+    meter,
     input,
     h("button", { class: "big-btn", text: "Lock it in", onclick: submit }),
     h("div", { class: "panel__hint", text: "Phrase it as a question" }),

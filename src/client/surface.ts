@@ -96,7 +96,13 @@ export interface SurfaceHandle extends SurfaceControls {
  * `tick`, so they are excluded here.
  */
 export function viewSignature(view: ClientView): string {
-  const { buzzOpensAt: _a, buzzClosesAt: _b, answerDueAt: _c, ...rest } = view;
+  const {
+    buzzOpensAt: _a,
+    buzzClosesAt: _b,
+    answerDueAt: _c,
+    finalDueAt: _d,
+    ...rest
+  } = view;
   return JSON.stringify(rest);
 }
 

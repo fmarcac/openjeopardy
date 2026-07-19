@@ -5,12 +5,18 @@ runs it from a laptop, and everyone else buzzes in from their phone.
 
 ```
 npm install
-npm run dev
+npm run game
 ```
 
-That prints three addresses. Put the first on the big screen, open the second on
-whatever the host is holding, and let everyone else scan the QR code on the
-board.
+That builds once and serves the built files. It prints three addresses: put the
+first on the big screen, open the second on whatever the host is holding, and
+let everyone else scan the QR code on the board.
+
+**Use `npm run game` to actually play.** `npm run dev` is the Vite dev server -
+it watches the source and reloads the page when a file changes, which is exactly
+what you do not want happening to a television in the middle of Double
+Jeopardy!. The built server has no watcher and no build tooling in it; nothing
+restarts on its own, and Ctrl-C stops it cleanly.
 
 | Where | What it is |
 | --- | --- |
@@ -67,6 +73,23 @@ The show's rules are enforced: scores go negative, a Daily Double may be wagered
 up to the greater of your score and the top value on the board, only players in
 the black play Final Jeopardy!, and a wager there cannot exceed your score. The
 host can override any score at any time, because rulings get reversed.
+
+**Buzzing in, and what happens after.** Everybody who rings in is queued in the
+order they actually pressed. If the fastest player misses, the clue goes
+straight to whoever was next in that queue - a player who was forty milliseconds
+behind has already earned the next go, and making them race again from a
+standing start throws that away. Only once everyone from the original race has
+missed do the buzzers reopen, with the same count-in, to the players who never
+rang in. Nobody answers the same clue twice.
+
+**Keeping the board.** Answering correctly wins you the pick, as on the show.
+Getting *your own pick* wrong loses it: the next pick goes to another player,
+drawn at random. Without that, one player on a cold streak can hold the board
+for a whole column while everybody else watches.
+
+Everyone's buzz time appears over their podium in milliseconds as they ring in,
+fastest marked, and the standing (`1st`, `2nd`…) sits in the corner of every
+lectern and on every phone.
 
 Two details are deliberately not the show's:
 
@@ -201,10 +224,31 @@ The board and the cockpit are laptop-first and carry a narrow-screen fallback.
 
 ## Sound
 
-Every sound is synthesized in the browser at runtime; no audio files ship or are
-fetched. That includes the 30-second Final Jeopardy! think cue, which is an
-original waltz written to fill the same silence - not a transcription of the
-show's, which is copyrighted.
+Two sources, in this order:
+
+1. **Recordings** in `public/audio/`  -  the theme, the time-up sting, the
+   right/wrong cues and the Daily Double.
+2. **Synthesis**, for everything else and for anything in (1) whose file is
+   missing.
+
+The theme plays in the two places the room sits and waits: the 25 seconds after
+somebody rings in, and the 30 seconds of Final Jeopardy!, which now has a
+visible clock on the board and on every phone. The buzz-in cue only ever fires
+for the player who actually won the race  -  a press before the buzzers are live
+never reaches the server, so no amount of thumbing during the count-in makes a
+sound.
+
+**Every audio file is optional.** Delete `public/audio/` and the game still
+plays: it falls back to the synthesized cues it shipped with, including an
+original 30-second waltz written to do the same job as the show's think music.
+Those synthesized cues are the only sounds here that are unambiguously ours to
+distribute.
+
+> **The recordings are not.** They are the broadcast's. That is fine in a living
+> room and is not fine on a public URL  -  do not make this repository public or
+> deploy it anywhere reachable with `public/audio/` in it. If you want to share
+> the project, `git rm -r --cached public/audio` and add it to `.gitignore`;
+> everything still works.
 
 ## A note on the name
 

@@ -29,6 +29,8 @@ function player(overrides: Partial<PlayerView> = {}): PlayerView {
     isAnswering: false,
     lockedOut: false,
     buzzDeltaMs: null,
+    buzzOffsetMs: null,
+    rank: 1,
     ...overrides,
   };
 }
@@ -53,6 +55,8 @@ function view(rest: Partial<ClientView> = {}): ClientView {
     buzzOpensAt: null,
     buzzClosesAt: null,
     answerDueAt: null,
+    finalDueAt: null,
+    buzzRace: [],
     final: null,
     me: null,
     ...rest,

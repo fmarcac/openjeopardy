@@ -100,6 +100,14 @@ export interface GameState {
   readonly buzzOpensAt: number | null;
   readonly buzzClosesAt: number | null;
   readonly answerDueAt: number | null;
+  /**
+   * When the Final Jeopardy! think music runs out.
+   *
+   * Advisory, like the answer clock: it turns the screen red and the sting
+   * plays, but nothing is scored on it. A response typed at 30.4 seconds while
+   * the host was still talking is the host's call, not the clock's.
+   */
+  readonly finalDueAt: number | null;
   readonly buzzQueue: readonly BuzzEntry[];
   /** Whoever is currently on the hook to answer - the head of the queue. */
   readonly answeringPlayerId: string | null;
@@ -137,6 +145,7 @@ export function initialState(roomCode: string): GameState {
     buzzOpensAt: null,
     buzzClosesAt: null,
     answerDueAt: null,
+    finalDueAt: null,
     buzzQueue: [],
     answeringPlayerId: null,
     lockedOutPlayerIds: [],
@@ -270,11 +279,15 @@ export type Action =
   | { type: "buzzWindowExpired" }
   | { type: "judge"; correct: boolean; at?: number }
   | { type: "revealAnswer" }
-  | { type: "backToBoard" }
+  /**
+   * `nextPickerId` is drawn at random by the server, and used only if whoever
+   * held the board got their own pick wrong - see the reducer.
+   */
+  | { type: "backToBoard"; nextPickerId?: string }
   | { type: "nextRound" }
   | { type: "startFinal" }
   | { type: "submitFinalResponse"; playerId: string; response: string }
-  | { type: "revealFinalClue" }
+  | { type: "revealFinalClue"; at?: number }
   | { type: "beginFinalReveal" }
   | { type: "judgeFinal"; correct: boolean }
   | { type: "resetGame" };
@@ -625,6 +638,34 @@ export function reduce(state: GameState, action: Action): GameState {
         };
       }
 
+      /*
+       * Work down the queue this clue already has before reopening to the room.
+       *
+       * Several people usually ring in within a few tens of milliseconds of
+       * each other, and only the fastest gets asked. If they miss, the person
+       * who was a hair behind them has already earned the next go - making them
+       * race again from a standing start against players who never buzzed at
+       * all throws away the thing the buzz arbitration exists to measure.
+       */
+      const waiting = state.buzzQueue.filter(
+        (entry) => !lockedOut.includes(entry.playerId),
+      );
+      const next = waiting[0];
+      if (next) {
+        return {
+          ...state,
+          ...clocksOff,
+          players: docked,
+          lockedOutPlayerIds: lockedOut,
+          buzzQueue: waiting,
+          answeringPlayerId: next.playerId,
+          buzzersOpen: false,
+          answerDueAt: (action.at ?? 0) + ANSWER_WINDOW_MS,
+        };
+      }
+
+      // Nobody from the original race is left. Anyone who never rang in still
+      // could - unless there is nobody like that either.
       const remaining = state.players.filter((p) => !lockedOut.includes(p.id));
       if (remaining.length === 0) {
         return {
@@ -673,11 +714,36 @@ export function reduce(state: GameState, action: Action): GameState {
       const played = state.activeClueId
         ? [...state.playedClueIds, state.activeClueId]
         : state.playedClueIds;
+
+      /*
+       * Getting your own pick wrong costs you the board.
+       *
+       * Control otherwise only moves on a correct answer, so a player who picks
+       * a clue and misses it keeps picking - and a player on a cold streak can
+       * hold the board for a whole column while everybody else watches. If the
+       * holder rang in and was wrong, the next pick goes to somebody else,
+       * drawn at random by the caller (`nextPickerId`), because there is no
+       * fair way to derive it and no way to draw it in here without making this
+       * file impure.
+       *
+       * A clue nobody rang in on is not a miss: control stays where it was.
+       */
+      const holder = state.controlPlayerId;
+      const holderMissed =
+        holder !== null && state.lockedOutPlayerIds.includes(holder);
+      const drawn = action.nextPickerId;
+      const drawnIsUsable =
+        drawn !== undefined &&
+        drawn !== holder &&
+        state.players.some((player) => player.id === drawn);
+
       const next: GameState = {
         ...state,
         ...clueReset(),
         playedClueIds: played,
         phase: "board",
+        controlPlayerId:
+          holderMissed && drawnIsUsable ? drawn : state.controlPlayerId,
       };
       return isRoundComplete(next) ? { ...next, phase: "roundEnd" } : next;
     }
@@ -724,7 +790,14 @@ export function reduce(state: GameState, action: Action): GameState {
         finalists(state).some((player) => state.wagers[player.id] === undefined)
       )
         return state;
-      return { ...state, phase: "finalClue" };
+      // The clue and the think music start together, so the deadline is set
+      // here rather than by the server's timer - every surface then counts down
+      // against the same instant.
+      return {
+        ...state,
+        phase: "finalClue",
+        finalDueAt: (action.at ?? 0) + FINAL_THINK_MS,
+      };
 
     case "submitFinalResponse": {
       if (state.phase !== "finalClue") return state;
@@ -741,7 +814,13 @@ export function reduce(state: GameState, action: Action): GameState {
 
     case "beginFinalReveal":
       if (state.phase !== "finalClue") return state;
-      return { ...state, phase: "finalReveal", finalRevealCount: 0 };
+      // The clock is done the moment the reveal starts, whatever it said.
+      return {
+        ...state,
+        phase: "finalReveal",
+        finalRevealCount: 0,
+        finalDueAt: null,
+      };
 
     case "judgeFinal": {
       if (state.phase !== "finalReveal") return state;

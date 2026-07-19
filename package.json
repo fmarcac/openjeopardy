@@ -5,6 +5,7 @@
   "type": "module",
   "description": "A faithful Jeopardy! replica with a big-screen board, a host cockpit, and phone buzzers over LAN.",
   "scripts": {
+    "game": "npm run build && npm run serve",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "serve": "tsx server/index.ts",
