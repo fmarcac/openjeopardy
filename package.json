@@ -10,7 +10,9 @@
     "build": "tsc --noEmit && vite build",
     "serve": "tsx server/index.ts",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "bank:audit": "tsx scripts/bank-audit.ts",
+    "bank:migrate": "tsx scripts/migrate-to-sqlite.ts"
   },
   "dependencies": {
     "@fontsource/big-shoulders-display": "^5.1.0",
@@ -34,5 +36,8 @@
     "esbuild@0.28.1": true,
     "esbuild@0.21.5": true,
     "esbuild@0.25.12": true
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

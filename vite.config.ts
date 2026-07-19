@@ -44,6 +44,13 @@ export default defineConfig({
     // Bind every interface so phones on the wifi can actually reach it.
     host: true,
   },
+  /**
+   * `node:sqlite` is newer than some bundled Vite builtin lists, which try to
+   * resolve it as a file and fail. Only server code imports it, and it goes
+   * through `createRequire` in `server/bank-db.ts` for the same reason - this
+   * covers the SSR path as well.
+   */
+  ssr: { external: ["node:sqlite"] },
   build: {
     rollupOptions: {
       input: {

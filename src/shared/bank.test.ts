@@ -10,6 +10,7 @@ import {
   type Ledger,
 } from "./bank.js";
 import { allClues, parseGame } from "./schema.js";
+import { answerKey } from "./text.js";
 
 // --- Fixtures ---------------------------------------------------------------
 
@@ -318,5 +319,117 @@ describe("the shipped bank", () => {
       .flatMap(allClues)
       .map((clue) => clue.answer.toLowerCase());
     expect(new Set(answers).size).toBe(answers.length);
+  });
+});
+
+/**
+ * No board may use the same answer twice.
+ *
+ * The bank legitimately holds different questions with identical answers -
+ * `Mars` the planet and `Mars` the god of war. Both are good questions and
+ * deleting either would be vandalism. What must never happen is both landing
+ * in one game, where the second is dead the moment the first is answered.
+ */
+describe("answer collisions within a game", () => {
+  /** A bank where every category offers the same five answers. */
+  function collidingBank(categories: number): Bank {
+    return {
+      version: 1,
+      categories: Array.from({ length: categories }, (_, c) => ({
+        id: `c${c}`,
+        name: `CATEGORY ${c}`,
+        tags: [],
+        clues: Array.from({ length: 5 }, (_, level) => ({
+          id: `c${c}q${level}`,
+          // Different wording, deliberately identical answers across categories.
+          clue: `Category ${c} asking about thing ${level}`,
+          answer: `Što je stvar ${level}?`,
+          level: level + 1,
+          verified: true,
+        })),
+      })),
+    };
+  }
+
+  it("refuses to deal two clues with the same answer", () => {
+    // Far more categories than a game needs, but only five distinct answers
+    // between all of them - so at most one category is dealable.
+    expect(() =>
+      generateGame(collidingBank(40), emptyLedger(), { seed: 7 }),
+    ).toThrow(NotEnoughQuestions);
+  });
+
+  it("deals a board whose answers are all distinct", () => {
+    const bank = buildBank(20);
+    const dealt = generateGame(bank, emptyLedger(), { seed: 3 });
+
+    const answers = [
+      ...dealt.game.rounds.flatMap((round) =>
+        round.categories.flatMap((category) =>
+          category.clues.map((clue) => answerKey(clue.answer)),
+        ),
+      ),
+      answerKey(dealt.game.final.answer),
+    ];
+
+    expect(new Set(answers).size).toBe(answers.length);
+  });
+
+  /** Skipping a colliding category must not cost the game its board. */
+  it("fills the board from other categories when one collides", () => {
+    const clean = buildBank(20);
+    const bank: Bank = {
+      version: 1,
+      categories: [
+        // Two categories that duplicate each other's answers exactly.
+        ...collidingBank(2).categories,
+        ...clean.categories,
+      ],
+    };
+
+    const dealt = generateGame(bank, emptyLedger(), { seed: 11 });
+    expect(dealt.game.rounds[0]?.categories).toHaveLength(6);
+    expect(dealt.game.rounds[1]?.categories).toHaveLength(6);
+  });
+});
+
+/**
+ * A game that ends early must not burn what nobody saw.
+ *
+ * The result is broken down by part so the room can spend round one at the off,
+ * round two at the interval and Final when it begins - rather than writing the
+ * whole board off the moment the game starts.
+ */
+describe("what a dealt game is made of", () => {
+  it("reports each round and the final separately", () => {
+    const bank = buildBank(20);
+    const dealt = generateGame(bank, emptyLedger(), { seed: 5 });
+
+    expect(dealt.rounds).toHaveLength(2);
+    expect(dealt.rounds[0]?.categoryIds).toHaveLength(6);
+    expect(dealt.rounds[0]?.clueIds).toHaveLength(30);
+    expect(dealt.rounds[1]?.clueIds).toHaveLength(30);
+    expect(dealt.final.clueIds).toHaveLength(1);
+    expect(dealt.final.categoryIds).toHaveLength(1);
+  });
+
+  it("keeps the parts disjoint, so spending one spends nothing else", () => {
+    const bank = buildBank(20);
+    const dealt = generateGame(bank, emptyLedger(), { seed: 5 });
+
+    const first = new Set(dealt.rounds[0]!.clueIds);
+    const second = new Set(dealt.rounds[1]!.clueIds);
+    for (const id of second) expect(first.has(id)).toBe(false);
+    for (const id of dealt.final.clueIds) {
+      expect(first.has(id)).toBe(false);
+      expect(second.has(id)).toBe(false);
+    }
+  });
+
+  it("still reports the flat lists, for callers that spend it all at once", () => {
+    const bank = buildBank(20);
+    const dealt = generateGame(bank, emptyLedger(), { seed: 5 });
+    expect(dealt.clueIds).toHaveLength(61);
+    expect(dealt.categoryIds).toHaveLength(13);
   });
 });

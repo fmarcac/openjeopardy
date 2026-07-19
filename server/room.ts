@@ -9,12 +9,13 @@
 import type { WebSocket } from "ws";
 
 import { parseGame } from "../src/shared/schema.js";
-import { generateGame } from "../src/shared/bank.js";
+import { generateGame, type DealtPart } from "../src/shared/bank.js";
 import {
   bankCapacity,
   loadLedger,
-  recordPlayed,
+  recordPart,
   reloadBank,
+  startGame as openLedgerGame,
 } from "./bank-store.js";
 import { makePlayerId, makeRoomCode } from "./ids.js";
 import { Simulation, type SimulationRoom } from "./simulation.js";
@@ -60,18 +61,57 @@ export class Room {
   /** Server time at which the buzzers opened, for converting presses to offsets. */
   private buzzOpenedAt = 0;
   /**
-   * Bank content dealt into the loaded game but not yet spent. Held until the
-   * game actually starts so the host can generate and discard boards freely.
+   * The board dealt from the bank, and how much of it has been spent.
+   *
+   * Spending happens part by part as the room reaches each one - round one at
+   * the off, round two at the interval, Final when it begins - rather than all
+   * at once when the game starts. A night that ends after the first board used
+   * to burn its Double Jeopardy! questions and its Final without anybody having
+   * seen them.
    */
-  private pendingUsage: {
+  private dealt: {
+    gameId: string;
     title: string;
-    categoryIds: readonly string[];
-    clueIds: readonly string[];
+    rounds: readonly DealtPart[];
+    final: DealtPart;
+    spent: Set<string>;
   } | null = null;
   /** Non-null while test mode is running. See `server/simulation.ts`. */
   private simulation: Simulation | null = null;
 
   constructor(private joinUrl: string) {}
+
+  /**
+   * Spend one part of the dealt board, once and only once.
+   *
+   * Keyed by name rather than counted, so a duplicated dispatch - a host
+   * double-clicking "next round", a reconnect replaying an intent - cannot
+   * spend the same questions twice. Failure is logged and swallowed: losing a
+   * ledger write costs a possible repeat weeks from now, and must never stop a
+   * game that is in progress.
+   */
+  private spendPart(key: string): void {
+    const dealt = this.dealt;
+    if (!dealt || dealt.spent.has(key)) return;
+
+    const part =
+      key === "final"
+        ? dealt.final
+        : dealt.rounds[Number(key.replace("round-", ""))];
+    if (!part) return;
+
+    dealt.spent.add(key);
+    try {
+      openLedgerGame(dealt.gameId, dealt.title);
+      recordPart(
+        dealt.gameId,
+        key === "final" ? { final: true } : { round: Number(key.slice(6)) },
+        part,
+      );
+    } catch (error) {
+      console.error("[room] could not record bank usage", error);
+    }
+  }
 
   /**
    * The handful of things the simulation may do to the room. Deliberately the
@@ -289,7 +329,7 @@ export class Room {
         }
         this.clearTimers();
         // A hand-loaded game isn't from the bank, so nothing to record.
-        this.pendingUsage = null;
+        this.dealt = null;
         this.dispatch({ type: "loadGame", game: result.game });
         return;
       }
@@ -314,12 +354,14 @@ export class Room {
             });
           }
           this.clearTimers();
-          // Held, not written: usage is only recorded once the game is started,
-          // so browsing generated boards doesn't burn through the bank.
-          this.pendingUsage = {
+          // Held, not written: nothing is spent until the room reaches it, so
+          // browsing generated boards doesn't burn through the bank.
+          this.dealt = {
+            gameId: `g${Date.now().toString(36)}`,
             title: dealt.game.title,
-            categoryIds: dealt.categoryIds,
-            clueIds: dealt.clueIds,
+            rounds: dealt.rounds,
+            final: dealt.final,
+            spent: new Set(),
           };
           this.dispatch({ type: "loadGame", game: result.game });
         } catch (error) {
@@ -364,20 +406,10 @@ export class Room {
           ...(first ? { firstPickerId: first.id } : {}),
         });
 
-        // The game is now genuinely being played, so its content is spent.
-        if (
-          before === "lobby" &&
-          this.state.phase === "intro" &&
-          this.pendingUsage
-        ) {
-          try {
-            recordPlayed(this.pendingUsage);
-          } catch (error) {
-            // Losing the ledger write costs a possible repeat later; it must
-            // never stop a game that is about to start.
-            console.error("[room] could not record bank usage", error);
-          }
-          this.pendingUsage = null;
+        // The game is genuinely being played now, so the first board is spent.
+        // The rest is not - see `spendPart`.
+        if (before === "lobby" && this.state.phase === "intro") {
+          this.spendPart("round-0");
         }
         return;
       }
@@ -392,7 +424,7 @@ export class Room {
           });
         }
         this.clearTimers();
-        this.pendingUsage = null;
+        this.dealt = null;
         this.dispatch({ type: "loadGame", game: parsed.game });
 
         this.simulation ??= new Simulation(this.simulationRoom());
@@ -456,10 +488,26 @@ export class Room {
         return;
       }
 
-      case "nextRound":
+      case "nextRound": {
         this.clearTimers();
+        const before = this.state.roundIndex;
         this.dispatch(action as Action);
+        // The room has actually reached the second board, so now it is spent.
+        if (this.state.roundIndex !== before)
+          this.spendPart(`round-${this.state.roundIndex}`);
         return;
+      }
+
+      case "startFinal": {
+        this.clearTimers();
+        const before = this.state.phase;
+        this.dispatch(action as Action);
+        // Final Jeopardy! is spent when it begins, not when the game is dealt -
+        // a night that stops at the interval never touches it.
+        if (before !== this.state.phase && this.state.phase !== "roundEnd")
+          this.spendPart("final");
+        return;
+      }
 
       default:
         // Every remaining host action maps one-to-one onto a rules action.

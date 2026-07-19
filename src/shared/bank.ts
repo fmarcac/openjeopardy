@@ -14,6 +14,7 @@
 import { z } from "zod";
 
 import { BASE_ROW_VALUES, type GameFile } from "./schema.js";
+import { answerKey } from "./text.js";
 
 // --- The bank on disk -------------------------------------------------------
 
@@ -92,8 +93,25 @@ export interface GenerateOptions {
   readonly verifiedOnly?: boolean;
 }
 
+/** What one part of a dealt game is made of, for the usage ledger. */
+export interface DealtPart {
+  readonly categoryIds: readonly string[];
+  readonly clueIds: readonly string[];
+}
+
 export interface GenerateResult {
   readonly game: GameFile;
+  /**
+   * Broken down by round, and with Final kept separate.
+   *
+   * The ledger spends each part only when the room actually *reaches* it. A
+   * night that stops at the interval used to burn its Double Jeopardy! board
+   * and its Final Jeopardy! clue without anybody having seen them, which is the
+   * one thing the ledger exists to prevent.
+   */
+  readonly rounds: readonly DealtPart[];
+  readonly final: DealtPart;
+  /** Everything, flattened. Convenient for callers that spend it all at once. */
   readonly categoryIds: readonly string[];
   readonly clueIds: readonly string[];
 }
@@ -145,11 +163,15 @@ function usableClues(
   category: BankCategory,
   verifiedOnly: boolean,
   usedClues: Set<string>,
+  takenAnswers: ReadonlySet<string> = new Set(),
 ): BankClue[] | null {
   const available = category.clues
     .filter(
       (clue) =>
-        !usedClues.has(clue.id) && (!verifiedOnly || clue.verified === true),
+        !usedClues.has(clue.id) &&
+        (!verifiedOnly || clue.verified === true) &&
+        // Not an answer this board already uses - see `generateGame`.
+        !takenAnswers.has(answerKey(clue.answer)),
     )
     .sort((a, b) => a.level - b.level);
 
@@ -203,19 +225,54 @@ export function generateGame(
     dealable.filter((entry) => usedCats.has(entry.category.id)),
     random,
   );
-  const picked = [...fresh, ...seen].slice(0, needed);
+
+  /*
+   * Pick greedily, refusing to use the same answer twice on one board.
+   *
+   * The bank legitimately contains different questions with identical answers -
+   * `Mars` the planet and `Mars` the god, `Meduza` the gorgon and the
+   * jellyfish. Those are good questions and deleting either would be vandalism.
+   * What must not happen is both turning up in the same game, where the second
+   * one is dead the moment the first is answered.
+   *
+   * So the constraint lives here rather than in the bank: a category's five
+   * clues are chosen against the answers already on the board, and a category
+   * that cannot field five without a collision is skipped for this game and
+   * will be fine in the next one.
+   */
+  const takenAnswers = new Set<string>();
+  const picked: { category: BankCategory; clues: BankClue[] }[] = [];
+
+  for (const entry of [...fresh, ...seen]) {
+    if (picked.length >= needed) break;
+    const clues = usableClues(
+      entry.category,
+      verifiedOnly,
+      usedCls,
+      takenAnswers,
+    );
+    if (!clues) continue;
+    for (const clue of clues) takenAnswers.add(answerKey(clue.answer));
+    picked.push({ category: entry.category, clues });
+  }
+
+  if (picked.length < needed)
+    throw new NotEnoughQuestions(needed, picked.length);
+
   const finalPick = picked[picked.length - 1]!;
   const boardPicks = picked.slice(0, perRound * roundCount);
 
-  const categoryIds: string[] = [];
-  const clueIds: string[] = [];
+  const parts: DealtPart[] = [];
 
   const rounds = Array.from({ length: roundCount }, (_, roundIndex) => {
     const slice = boardPicks.slice(
       roundIndex * perRound,
       (roundIndex + 1) * perRound,
     );
-    return {
+    const categoryIds: string[] = [];
+    const clueIds: string[] = [];
+
+    const round = {
       categories: slice.map(({ category, clues }) => {
         categoryIds.push(category.id);
         return {
@@ -231,6 +288,9 @@ export function generateGame(
         };
       }),
     };
+
+    parts.push({ categoryIds, clueIds });
+    return round;
   });
 
   // Daily Doubles: one in round one, two in round two, as the show does. Never
@@ -256,8 +316,10 @@ export function generateGame(
 
   // The Final Jeopardy! clue comes from the hardest rung of its category.
   const finalClue = finalPick.clues[4]!;
-  categoryIds.push(finalPick.category.id);
-  clueIds.push(finalClue.id);
+  const final: DealtPart = {
+    categoryIds: [finalPick.category.id],
+    clueIds: [finalClue.id],
+  };
 
   const game: GameFile = {
     title: options.title ?? "Generirana igra",
@@ -270,7 +332,13 @@ export function generateGame(
     },
   };
 
-  return { game, categoryIds, clueIds };
+  return {
+    game,
+    rounds: parts,
+    final,
+    categoryIds: [...parts.flatMap((p) => p.categoryIds), ...final.categoryIds],
+    clueIds: [...parts.flatMap((p) => p.clueIds), ...final.clueIds],
+  };
 }
 
 /**

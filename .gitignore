@@ -16,3 +16,8 @@ questions/verify/*.log
 # Session transcripts and memories copied alongside the repo for reference.
 # Local context, not project content  -  and 15MB of it.
 session/
+
+# SQLite write-ahead log and shared-memory files. The database itself is
+# committed; these are transient and change on every read.
+questions/bank.db-wal
+questions/bank.db-shm
