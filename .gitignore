@@ -12,3 +12,7 @@ dist/
 # raw agent transcripts, not evidence.
 questions/verify/batch-*.json
 questions/verify/*.log
+
+# Session transcripts and memories copied alongside the repo for reference.
+# Local context, not project content  -  and 15MB of it.
+session/
