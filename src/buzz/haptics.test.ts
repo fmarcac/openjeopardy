@@ -4,9 +4,15 @@
  * the two properties the design rests on.
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { haptic, HAPTIC_PATTERNS, type Haptic } from "./haptics.js";
+import {
+  haptic,
+  HAPTIC_PATTERNS,
+  hapticSupport,
+  resetHapticSupport,
+  type Haptic,
+} from "./haptics.js";
 
 const KINDS = Object.keys(HAPTIC_PATTERNS) as Haptic[];
 
@@ -55,20 +61,31 @@ describe("the haptic vocabulary", () => {
 });
 
 describe("firing one", () => {
+  beforeEach(() => resetHapticSupport());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    resetHapticSupport();
+  });
+
   it("passes the pattern to the handset", () => {
     const vibrate = vi.fn();
     vi.stubGlobal("navigator", { vibrate });
     haptic("yourBoard");
     expect(vibrate).toHaveBeenCalledWith(HAPTIC_PATTERNS.yourBoard);
-    vi.unstubAllGlobals();
   });
 
   /* iOS ignores the API entirely and every browser blocks it before a gesture,
      so this is a bonus on top of the colour and must never be load-bearing. */
+  /*
+   * No browser on iOS implements the Vibration API - Safari never has, and
+   * Chrome and Firefox there are WebKit underneath. So this is not an edge
+   * case, it is half the handsets in a room, and it must be silent rather than
+   * broken.
+   */
   it("does nothing on a handset without the API", () => {
     vi.stubGlobal("navigator", {});
     expect(() => haptic("correct")).not.toThrow();
-    vi.unstubAllGlobals();
+    expect(hapticSupport()).not.toBe("vibration");
   });
 
   it("swallows a handset that throws", () => {
@@ -78,6 +95,18 @@ describe("firing one", () => {
       },
     });
     expect(() => haptic("wrong")).not.toThrow();
-    vi.unstubAllGlobals();
+  });
+
+  it("reports the Vibration API when it is there", () => {
+    vi.stubGlobal("navigator", { vibrate: vi.fn() });
+    expect(hapticSupport()).toBe("vibration");
+  });
+
+  /* The `switch` attribute is Safari-only, so jsdom reports no support and the
+     detection has to come out as `none` rather than claiming a tap it cannot
+     produce. */
+  it("does not claim the iOS tap where the control is unsupported", () => {
+    vi.stubGlobal("navigator", {});
+    expect(hapticSupport()).toBe("none");
   });
 });

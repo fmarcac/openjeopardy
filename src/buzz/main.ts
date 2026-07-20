@@ -27,6 +27,7 @@ import "./buzz.css";
 import { audio } from "../audio/cues.js";
 import { h } from "../client/dom.js";
 import { handlerDelayMs } from "../client/clock.js";
+import { flash } from "./flash.js";
 import { haptic } from "./haptics.js";
 import { mountSurface, type RenderContext } from "../client/surface.js";
 import { startTheme } from "../client/theme.js";
@@ -240,13 +241,7 @@ function render(view: ClientView, context: RenderContext): Node {
  * the buzzer - the player may already be holding it for the next clue.
  */
 function flashRuling(correct: boolean): void {
-  const flash = h("div", {
-    class: `ruling-flash ruling-flash--${correct ? "correct" : "wrong"}`,
-  });
-  document.body.append(flash);
-  // Torn down by the animation itself rather than a timer, so a phone that
-  // backgrounds mid-flash does not come back to a screen still covered in red.
-  flash.addEventListener("animationend", () => flash.remove(), { once: true });
+  flash(correct ? "correct" : "wrong");
   haptic(correct ? "correct" : "wrong");
 }
 

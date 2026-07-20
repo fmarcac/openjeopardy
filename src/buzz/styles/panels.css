@@ -316,6 +316,18 @@
   background: radial-gradient(circle at 50% 45%, #ff3d3d, #8f1414);
 }
 
+/*
+ * The board has just become yours.
+ *
+ * Gold rather than a signal colour: nothing has been won or lost, the room is
+ * simply waiting on you. It is the same flash the rulings use because the job is
+ * the same - reach a player who is looking at the television - and because the
+ * haptic that used to carry this alone reaches nobody on an iPhone.
+ */
+.ruling-flash--turn {
+  background: radial-gradient(circle at 50% 45%, var(--gold), #6b4d0c);
+}
+
 @keyframes ruling-flash {
   0% {
     opacity: 0;

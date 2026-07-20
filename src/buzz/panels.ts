@@ -7,6 +7,7 @@ import { audio } from "../audio/cues.js";
 import { h, isNew } from "../client/dom.js";
 import { bindCountdown, whole } from "../client/countdown.js";
 import { renderBoardGrid } from "../client/grid.js";
+import { flash } from "./flash.js";
 import { haptic } from "./haptics.js";
 import { money, place, playerTint } from "../client/format.js";
 import type { RenderContext } from "../client/surface.js";
@@ -337,7 +338,12 @@ export function renderPicker(
    * who is choosing, but only this one can reach a player who is looking at the
    * television and does not yet know the room is waiting on them.
    */
-  if (isNew("my-pick", String(view.pickDueAt))) haptic("yourBoard");
+  if (isNew("my-pick", String(view.pickDueAt))) {
+    haptic("yourBoard");
+    // And on the glass, because the buzz reaches nobody on an iPhone. This was
+    // the one cue in the app that existed in the hand alone.
+    flash("turn");
+  }
 
   /*
    * The same builder the cockpit's picker uses. The phone asks for no

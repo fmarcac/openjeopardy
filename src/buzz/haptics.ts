@@ -73,12 +73,78 @@ const PATTERNS: Record<Haptic, number | readonly number[]> = {
 };
 
 /**
+ * Whether this handset can do any of this at all.
+ *
+ *   "vibration"  the Vibration API is present - Android, essentially
+ *   "tap"        no API, but the iOS switch trick is available: one fixed
+ *                tick, no patterns, no distinguishing one cue from another
+ *   "none"       nothing
+ *
+ * **No browser on iOS implements `navigator.vibrate`.** Not Safari, and not
+ * Chrome or Firefox either, because on iOS they are all WebKit underneath. This
+ * is not a bug that can be fixed in this file; it is a capability the platform
+ * does not expose, and it has been that way for the API's whole life. Half a
+ * room on iPhones will feel nothing however the patterns are written.
+ *
+ * That is why every haptic in this app is a *second* carrier for something the
+ * screen already says. If a cue only exists in the hand, it does not exist for
+ * half the room - see the flash on `yourBoard`, which is there precisely
+ * because that moment previously had no visual of its own.
+ */
+export type HapticSupport = "vibration" | "tap" | "none";
+
+let cached: HapticSupport | null = null;
+
+export function hapticSupport(): HapticSupport {
+  if (cached) return cached;
+  if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function")
+    return (cached = "vibration");
+  return (cached = iosSwitch() ? "tap" : "none");
+}
+
+/**
+ * The one haptic iOS will give a web page.
+ *
+ * Safari renders `<input type="checkbox" switch>` as a native iOS switch, and
+ * toggling one produces the system's own light tick. Driving it from script is
+ * a hack and it is worth being clear about what it buys: **one fixed tap**. No
+ * patterns, so nothing here can tell a correct ruling from a wrong one, and the
+ * whole vocabulary above collapses to "something happened".
+ *
+ * Kept anyway, because "something happened, look up" is most of the value on a
+ * phone somebody is not looking at. Returns null where the control is not
+ * supported, which is every non-Safari browser and Safari before 17.4.
+ */
+let switchControl: HTMLInputElement | null = null;
+function iosSwitch(): HTMLInputElement | null {
+  if (switchControl) return switchControl;
+  if (typeof document === "undefined") return null;
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  // Unsupported attributes are simply not reflected, which is the feature test.
+  input.setAttribute("switch", "");
+  if (!input.hasAttribute("switch")) return null;
+  // Present to the layout engine but not to the eye or to assistive tech.
+  input.setAttribute("aria-hidden", "true");
+  input.tabIndex = -1;
+  input.style.cssText =
+    "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none";
+  document.body.append(input);
+  return (switchControl = input);
+}
+
+/**
  * Fire one. Safe to call anywhere: unsupported, blocked, and
  * not-yet-gestured-at all end up here doing nothing.
  */
 export function haptic(kind: Haptic): void {
   try {
-    navigator.vibrate?.(PATTERNS[kind] as number | number[]);
+    const support = hapticSupport();
+    if (support === "vibration") {
+      navigator.vibrate(PATTERNS[kind] as number | number[]);
+      return;
+    }
+    if (support === "tap") iosSwitch()?.click();
   } catch {
     /* unsupported, or blocked without a gesture - the colour still carries it */
   }
@@ -86,3 +152,10 @@ export function haptic(kind: Haptic): void {
 
 /** Exposed for the test that checks no two patterns feel alike. */
 export const HAPTIC_PATTERNS = PATTERNS;
+
+/** Test seam: forget what this handset was found to support. */
+export function resetHapticSupport(): void {
+  cached = null;
+  switchControl?.remove();
+  switchControl = null;
+}
