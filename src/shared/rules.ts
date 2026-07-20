@@ -34,13 +34,15 @@ export const ANSWER_WINDOW_MS = 25_000;
  * How long the player holding the board has to choose a square.
  *
  * The pick sits on a player's phone now, which means the night can stop dead
- * because somebody put theirs down. Fifteen seconds is long enough to read six
- * categories and pick one without being rushed. Running out
+ * because somebody put theirs down. Twenty seconds is long enough to read six
+ * categories and pick one without being rushed - the board moves between
+ * players far more often now, so it is read fresh far more often too. Running
+ * out
  * rolls the board on to somebody else (`passPick`) rather than choosing a
  * square for them, which would only leave the turn with a player who is not at
  * their phone and make the room wait on them twice.
  */
-export const PICK_WINDOW_MS = 15_000;
+export const PICK_WINDOW_MS = 20_000;
 /**
  * How long before the pick clock runs out that the room is warned.
  *
@@ -368,6 +370,15 @@ export interface GameState {
   /** Players who have already answered this clue wrong and cannot buzz again. */
   readonly lockedOutPlayerIds: readonly string[];
   readonly answerRevealed: boolean;
+  /**
+   * Somebody answered the clue on screen correctly.
+   *
+   * The board is kept by *winning*, so this is what `backToBoard` reads to
+   * decide whether the pick moves on. Derived rather than inferred from
+   * `controlPlayerId`, which cannot tell "nobody was right" from "the holder
+   * was right" - both leave it where it was.
+   */
+  readonly clueWon: boolean;
   /** Who picks the next clue: the last player to answer correctly. */
   readonly controlPlayerId: string | null;
 
@@ -415,6 +426,7 @@ export function initialState(roomCode: string): GameState {
     answeringPlayerId: null,
     lockedOutPlayerIds: [],
     answerRevealed: false,
+    clueWon: false,
     controlPlayerId: null,
     writtenField: [],
     wagers: {},
@@ -622,6 +634,7 @@ function clueReset(): Pick<
   | "answeringPlayerId"
   | "lockedOutPlayerIds"
   | "answerRevealed"
+  | "clueWon"
 > {
   return {
     activeClueId: null,
@@ -634,6 +647,7 @@ function clueReset(): Pick<
     answeringPlayerId: null,
     lockedOutPlayerIds: [],
     answerRevealed: false,
+    clueWon: false,
   };
 }
 
@@ -1234,6 +1248,7 @@ function applyAction(state: GameState, action: Action): GameState {
           answeringPlayerId: null,
           buzzersOpen: false,
           answerRevealed: true,
+          clueWon: true,
         };
       }
 
@@ -1321,21 +1336,22 @@ function applyAction(state: GameState, action: Action): GameState {
         : state.playedClueIds;
 
       /*
-       * Getting your own pick wrong costs you the board.
+       * The board is held by winning, and only by winning.
        *
-       * Control otherwise only moves on a correct answer, so a player who picks
-       * a clue and misses it keeps picking - and a player on a cold streak can
-       * hold the board for a whole column while everybody else watches. If the
-       * holder rang in and was wrong, the next pick goes to somebody else,
-       * drawn at random by the caller (`nextPickerId`), because there is no
-       * fair way to derive it and no way to draw it in here without making this
-       * file impure.
+       * A correct answer takes it - `judge` has already moved
+       * `controlPlayerId` to whoever was right, so they simply keep it and pick
+       * again. Everything else hands it to somebody new, drawn at random by the
+       * caller (`nextPickerId`), because there is no fair way to derive it and
+       * no way to draw it in here without making this file impure.
        *
-       * A clue nobody rang in on is not a miss: control stays where it was.
+       * "Everything else" is deliberately broad: the holder missing it, another
+       * player missing it, and nobody ringing in at all. It used to be only the
+       * first of those, so a clue the room drew a blank on left the board with
+       * whoever happened to have picked it - and a player who picked badly
+       * could sit on it for a whole column while everybody watched. Passing it
+       * on is also the only thing that gives a quiet table a reason to buzz.
        */
       const holder = state.controlPlayerId;
-      const holderMissed =
-        holder !== null && state.lockedOutPlayerIds.includes(holder);
       const drawn = action.nextPickerId;
       const drawnIsUsable =
         drawn !== undefined &&
@@ -1348,7 +1364,7 @@ function applyAction(state: GameState, action: Action): GameState {
         playedClueIds: played,
         phase: "board",
         controlPlayerId:
-          holderMissed && drawnIsUsable ? drawn : state.controlPlayerId,
+          !state.clueWon && drawnIsUsable ? drawn : state.controlPlayerId,
       };
       return isRoundComplete(next) ? { ...next, phase: "roundEnd" } : next;
     }
@@ -1566,6 +1582,9 @@ function applyAction(state: GameState, action: Action): GameState {
         ...clocksOff,
         phase: "clueResolved",
         answerRevealed: true,
+        // Somebody wagered and was right, so the board is theirs to keep. With
+        // nobody right it passes on, exactly as an ordinary clue does.
+        clueWon: correct.length > 0,
         lockedOutPlayerIds: [
           ...new Set([...state.lockedOutPlayerIds, ...missed]),
         ],

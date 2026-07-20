@@ -316,7 +316,8 @@ describe("the clock on choosing a square", () => {
     expect(holder?.id).not.toBe(heldIt);
     // With a clock of their own, not the remains of the last one.
     expect(host.view.pickDueAt! - Date.now()).toBeGreaterThan(8_000);
-  }, 20_000);
+    // Comfortably past the window itself: this test sits out a whole one.
+  }, PICK_WINDOW_MS + 10_000);
 
   /*
    * The room draws a first picker when the game starts, so the clock is running

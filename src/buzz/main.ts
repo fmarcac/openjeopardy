@@ -27,6 +27,7 @@ import "./buzz.css";
 import { audio } from "../audio/cues.js";
 import { h } from "../client/dom.js";
 import { handlerDelayMs } from "../client/clock.js";
+import { haptic } from "./haptics.js";
 import { mountSurface, type RenderContext } from "../client/surface.js";
 import { startTheme } from "../client/theme.js";
 import {
@@ -246,7 +247,7 @@ function flashRuling(correct: boolean): void {
   // Torn down by the animation itself rather than a timer, so a phone that
   // backgrounds mid-flash does not come back to a screen still covered in red.
   flash.addEventListener("animationend", () => flash.remove(), { once: true });
-  navigator.vibrate?.(correct ? 60 : [40, 60, 40]);
+  haptic(correct ? "correct" : "wrong");
 }
 
 const phone = mountSurface({

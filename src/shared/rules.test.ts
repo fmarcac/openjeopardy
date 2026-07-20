@@ -1185,7 +1185,7 @@ describe("working down the buzz queue", () => {
   });
 });
 
-describe("losing the board on your own pick", () => {
+describe("keeping the board by winning it", () => {
   /** A state where `a` holds the board and has just got their own clue wrong. */
   function holderMissed(): GameState {
     let state = seated([player("a", 0), player("b", 0), player("c", 0)]);
@@ -1266,10 +1266,13 @@ describe("losing the board on your own pick", () => {
   });
 
   /**
-   * A clue nobody rang in on is not a miss. The holder keeps the board rather
-   * than being punished for a question the whole room ducked.
+   * A clue the whole room ducked passes the board on too.
+   *
+   * The board is held by winning, not by not-losing. Leaving it with whoever
+   * picked a question nobody could answer let one player sit on it for a whole
+   * column, and gave a quiet table no reason to ring in.
    */
-  it("keeps the board when nobody rang in at all", () => {
+  it("passes the board on when nobody rang in at all", () => {
     let state = seated([player("a", 0), player("b", 0)]);
     state = { ...state, controlPlayerId: "a" };
     state = run(
@@ -1279,7 +1282,59 @@ describe("losing the board on your own pick", () => {
       { type: "buzzWindowExpired" },
       { type: "backToBoard", nextPickerId: "b" },
     );
-    expect(state.controlPlayerId).toBe("a");
+    expect(state.controlPlayerId).toBe("b");
+  });
+
+  /** Somebody else missing it is not the holder's doing, but it is still a
+      clue nobody won - so it moves on just the same. */
+  it("passes the board on when another player missed it", () => {
+    let state = seated([player("a", 0), player("b", 0), player("c", 0)]);
+    state = { ...state, controlPlayerId: "a" };
+    state = run(
+      state,
+      { type: "pickClue", clueId: "r0c0q0" },
+      ...OPEN_BUZZERS,
+      { type: "buzz", playerId: "b", offsetMs: 100 },
+      { type: "resolveBuzz" },
+      { type: "judge", correct: false },
+      { type: "revealAnswer" },
+      { type: "backToBoard", nextPickerId: "c" },
+    );
+    expect(state.controlPlayerId).toBe("c");
+  });
+
+  /** And the host simply putting the answer up is not a win either. */
+  it("passes the board on when the host reveals without a ruling", () => {
+    let state = seated([player("a", 0), player("b", 0)]);
+    state = { ...state, controlPlayerId: "a" };
+    state = run(
+      state,
+      { type: "pickClue", clueId: "r0c0q0" },
+      ...OPEN_BUZZERS,
+      { type: "revealAnswer" },
+      { type: "backToBoard", nextPickerId: "b" },
+    );
+    expect(state.controlPlayerId).toBe("b");
+  });
+
+  /** A won clue does not, however many people missed it on the way. */
+  it("keeps the board for a winner who came after two misses", () => {
+    let state = seated([player("a", 0), player("b", 0), player("c", 0)]);
+    state = { ...state, controlPlayerId: "a" };
+    state = run(
+      state,
+      { type: "pickClue", clueId: "r0c0q0" },
+      ...OPEN_BUZZERS,
+      { type: "buzz", playerId: "a", offsetMs: 100 },
+      { type: "buzz", playerId: "b", offsetMs: 150 },
+      { type: "buzz", playerId: "c", offsetMs: 200 },
+      { type: "resolveBuzz" },
+      { type: "judge", correct: false },
+      { type: "judge", correct: false },
+      { type: "judge", correct: true },
+      { type: "backToBoard", nextPickerId: "a" },
+    );
+    expect(state.controlPlayerId).toBe("c");
   });
 });
 

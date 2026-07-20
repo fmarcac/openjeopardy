@@ -4,12 +4,12 @@
  */
 
 import { audio } from "../audio/cues.js";
-import { h } from "../client/dom.js";
+import { h, isNew } from "../client/dom.js";
 import { bindCountdown, whole } from "../client/countdown.js";
 import { renderBoardGrid } from "../client/grid.js";
+import { haptic } from "./haptics.js";
 import { money, place, playerTint } from "../client/format.js";
 import type { RenderContext } from "../client/surface.js";
-import { vibrate } from "../client/clock.js";
 import {
   ANSWER_WINDOW_MS,
   PICK_WARNING_MS,
@@ -104,13 +104,29 @@ function panelClock(
   context: RenderContext,
   deadline: number | null,
   windowMs: number,
+  /*
+   * Buzz the hand as it runs out.
+   *
+   * Only where the clock actually costs this player something - owing a wager,
+   * owing a written answer. The same panel is used for the waiting screen of
+   * somebody who is out of the round, and buzzing them about a deadline that
+   * cannot touch them is exactly the noise that makes a real cue unreadable.
+   */
+  warn = false,
 ): { seconds: HTMLElement; meter: HTMLElement } {
   const seconds = h("div", { class: "panel__clock", text: "" });
   const meter = h("div", { class: "panel__meter" });
   bindCountdown(
     context,
     { value: seconds, fill: meter, urgentClass: "panel__clock--urgent" },
-    { deadline, windowMs, expired: "Time", format: whole, urgentAt: 6 },
+    {
+      deadline,
+      windowMs,
+      expired: "Time",
+      format: whole,
+      urgentAt: 6,
+      ...(warn ? { onUrgent: () => haptic("warning") } : {}),
+    },
   );
   return { seconds, meter };
 }
@@ -197,6 +213,7 @@ export function renderWager(
     context,
     view.wagerDueAt,
     wagerWindowMs(view.phase),
+    true,
   );
 
   return h(
@@ -246,6 +263,7 @@ export function renderFinalResponse(
     context,
     view.finalDueAt,
     writingWindowMs(view.phase),
+    true,
   );
 
   /*
@@ -306,6 +324,21 @@ export function renderPicker(
   context: RenderContext,
 ): HTMLElement {
   const board = view.board!;
+
+  /*
+   * The board has just become theirs.
+   *
+   * Keyed on the pick deadline rather than on holding the board, because a
+   * player can hold it twice in a row - win a clue, pick, win again - and each
+   * of those is a fresh turn that starts a fresh clock. Keying on `hasControl`
+   * would buzz once and then stay silent for the rest of their run.
+   *
+   * This is the phone's whole job at this moment: everyone else's screen says
+   * who is choosing, but only this one can reach a player who is looking at the
+   * television and does not yet know the room is waiting on them.
+   */
+  if (isNew("my-pick", String(view.pickDueAt))) haptic("yourBoard");
+
   /*
    * The same builder the cockpit's picker uses. The phone asks for no
    * decoration at all, which is the point: it never learns which square is a
@@ -341,7 +374,7 @@ export function renderPicker(
       alsoUrgent: [[meter, "pick__meter--urgent"]],
       // One buzz in the hand as the warning opens - the phone is the only one
       // of the three screens that can reach somebody who is looking away.
-      onUrgent: () => vibrate([40, 60, 40]),
+      onUrgent: () => haptic("warning"),
     },
   );
 

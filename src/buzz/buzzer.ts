@@ -7,9 +7,9 @@
  */
 
 import { audio } from "../audio/cues.js";
-import { vibrate } from "../client/clock.js";
 import { arrivals, h, isNew } from "../client/dom.js";
 import { bindCountdown } from "../client/countdown.js";
+import { haptic } from "./haptics.js";
 import { place } from "../client/format.js";
 import type { RenderContext } from "../client/surface.js";
 import {
@@ -218,16 +218,26 @@ export function renderBuzzer(
 
   buzzer = button;
 
-  // The cues that reach a player who is looking at the television. Gated on
-  // entering for the same reason the flash is: a rebuild is not a new moment.
+  /*
+   * The cues that reach a player who is looking at the television.
+   *
+   * Gated on *entering* the state for the same reason the flash is: the phone
+   * rebuilds on every push it can see, and a rebuild is not a new moment. Left
+   * ungated, every one of these would fire again each time somebody else rang
+   * in, which is how a pocket full of phones becomes noise.
+   */
   if (mode === "open" && entering) {
     audio.buzzersOpen();
-    vibrate(70);
+    haptic("buzzersOpen");
   }
+  // Their press left the phone. Without it a player who buzzed and did not win
+  // has no evidence anything happened at all.
+  if (mode === "sent" && entering) haptic("gotIn");
   // Winning gets the longest pattern in the app. A player whose eyes are on the
   // television has to learn it is their turn from their hand alone.
-  if (mode === "won" && entering) vibrate([60, 50, 60, 50, 180]);
-  if (mode === "locked" && entering) vibrate(220);
+  if (mode === "won" && entering) haptic("yourTurn");
+  if (mode === "locked" && entering) haptic("lockedOut");
+
 
   /*
    * Whichever clock this state is subject to, written into the button itself.
