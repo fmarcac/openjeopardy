@@ -8,7 +8,8 @@
 
 .players {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  /* name | money | standing */
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 0;
 }
@@ -48,6 +49,35 @@
 
 .player-row__score--negative {
   color: var(--danger);
+}
+
+/*
+ * Where somebody stands, at the end of their row.
+ *
+ * Small and quiet by default - the money is the number being read, and a second
+ * loud figure beside it would compete with it. The leader is the exception,
+ * because "who is winning" is the one thing worth being able to find without
+ * reading.
+ */
+.player-row__rank {
+  min-width: 2.6rem;
+  margin-left: 0.7rem;
+  padding: 0.15rem 0.4rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  text-align: center;
+  color: var(--text-dim);
+  background: var(--surface-2);
+  border: 1px solid var(--line-faint);
+}
+
+.player-row__rank--leader {
+  color: var(--text-on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 700;
 }
 
 .player-row__meta {

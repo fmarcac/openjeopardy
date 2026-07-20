@@ -25,7 +25,7 @@ import "../styles/tokens.css";
 import "./host.css";
 
 import { h } from "../client/dom.js";
-import { money, playerTint } from "../client/format.js";
+import { byStanding, money, playerTint } from "../client/format.js";
 import {
   mountSurface,
   viewSignature,
@@ -121,7 +121,9 @@ function renderScoreStrip(view: ClientView): HTMLElement {
   return h(
     "div",
     { class: "topbar__scores" },
-    ...view.players.map((player) =>
+    // Same order as the rail below, so the two halves of one screen do not
+    // disagree about who is winning.
+    ...byStanding(view.players).map((player) =>
       h(
         "div",
         {

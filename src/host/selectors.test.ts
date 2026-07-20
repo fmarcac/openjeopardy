@@ -9,6 +9,7 @@
 
 import { describe, expect, it } from "vitest";
 
+import { byStanding } from "../client/format.js";
 import type { ClientView, PlayerView } from "../shared/views.js";
 import {
   answeringPlayer,
@@ -242,5 +243,41 @@ describe("revealing a written clue", () => {
 
   it("becomes the next beat once every wager is in", () => {
     expect(nextBeat(wagering(true))?.type).toBe("revealWrittenClue");
+  });
+});
+
+/**
+ * The rail is read as a leaderboard far more often than as a roster.
+ *
+ * Ties break by name, the same way every other standing in the game does - three
+ * surfaces used to sort on score alone, which left tied players in whatever
+ * order `Array.sort` produced and could show one tie three different ways on
+ * the one screen where the room is comparing them.
+ */
+describe("standings order", () => {
+  it("puts the most money first", () => {
+    const ordered = byStanding([
+      player({ id: "a", name: "Ana", score: 400 }),
+      player({ id: "b", name: "Bartol", score: 4200 }),
+      player({ id: "c", name: "Petra", score: -200 }),
+    ]);
+    expect(ordered.map((p) => p.name)).toEqual(["Bartol", "Ana", "Petra"]);
+  });
+
+  it("breaks a tie by name rather than by luck", () => {
+    const ordered = byStanding([
+      player({ id: "z", name: "Zoran", score: 800 }),
+      player({ id: "a", name: "Ana", score: 800 }),
+    ]);
+    expect(ordered.map((p) => p.name)).toEqual(["Ana", "Zoran"]);
+  });
+
+  it("does not disturb the caller's array", () => {
+    const players = [
+      player({ id: "a", name: "Ana", score: 0 }),
+      player({ id: "b", name: "Bartol", score: 900 }),
+    ];
+    byStanding(players);
+    expect(players.map((p) => p.name)).toEqual(["Ana", "Bartol"]);
   });
 });

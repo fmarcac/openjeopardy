@@ -7,7 +7,13 @@
  */
 
 import { h } from "../../client/dom.js";
-import { buzzDelta, money, playerTint } from "../../client/format.js";
+import {
+  buzzDelta,
+  byStanding,
+  money,
+  place,
+  playerTint,
+} from "../../client/format.js";
 import type { PlayerView } from "../../shared/views.js";
 import { actions, button, eyebrow, hint, type Cockpit } from "../ui.js";
 
@@ -51,7 +57,26 @@ function renderTags(player: PlayerView): HTMLElement {
   return meta;
 }
 
-function renderRow(player: PlayerView, act: Cockpit["act"]): HTMLElement {
+/**
+ * Where this player stands, at the right-hand end of their row.
+ *
+ * `rank` is projected rather than derived here, so it already handles ties -
+ * two players on the same money are both second, and nobody is arbitrarily
+ * ahead of the other. The leader is picked out because "who is winning" is the
+ * question this rail is most often being scanned for.
+ */
+function renderRank(player: PlayerView, leading: boolean): HTMLElement {
+  return h("div", {
+    class: ["player-row__rank", leading && "player-row__rank--leader"],
+    text: place(player.rank),
+  });
+}
+
+function renderRow(
+  player: PlayerView,
+  act: Cockpit["act"],
+  leading: boolean,
+): HTMLElement {
   const row = h("div", {
     class: [
       "player-row",
@@ -70,6 +95,7 @@ function renderRow(player: PlayerView, act: Cockpit["act"]): HTMLElement {
       ],
       text: money(player.score),
     }),
+    renderRank(player, leading),
   );
 
   const meta = renderTags(player);
@@ -117,11 +143,29 @@ export function renderPlayers({ view, act }: Cockpit): HTMLElement {
     return pane;
   }
 
+  /*
+   * Ordered by money, not by join order.
+   *
+   * The rail is read as a leaderboard far more often than as a roster - "who is
+   * winning" and "what is Ana on" are the two questions asked of it - and
+   * scanning for either meant reading every row when the order was arbitrary.
+   * Ties break by name, the same way every other standing in the game does.
+   *
+   * A row can therefore move under the pointer when a score changes. The two
+   * controls where that would matter both name the player in a confirm or a
+   * prompt before doing anything, and the other two are ±100 and trivially
+   * undone, so the cost is bounded.
+   */
+  const ranked = byStanding(view.players);
+  const leader = view.phase !== "lobby" && ranked[0]?.score !== 0;
+
   pane.append(
     h(
       "div",
       { class: "players" },
-      ...view.players.map((player) => renderRow(player, act)),
+      ...ranked.map((player, index) =>
+        renderRow(player, act, leader && index === 0 && player.rank === 1),
+      ),
     ),
   );
 
