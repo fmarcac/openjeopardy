@@ -112,11 +112,22 @@ function press(view: ClientView, context: RenderContext, redraw: () => void) {
      */
     const arms = armsAt(view, earlyPresses.penaltyMs);
     const armed = arms !== null && now >= arms;
+    /*
+     * A count-in is a count-in on either kind of clue.
+     *
+     * This used to require `phase === "clue"`, so a Daily Double's buy-in was
+     * still gated on the "buzzers are open" broadcast arriving - and a player
+     * who tapped the instant their own count-in reached zero was knocked back
+     * as early and their press thrown away. If they did not tap again they
+     * never bought in at all, which is why *some* players could not get into a
+     * Daily Double and others could: it was who happened to tap late enough for
+     * the packet to have landed, not who they were or what they had.
+     */
+    const countingIn =
+      view.buzzArming &&
+      (view.phase === "clue" || view.phase === "dailyDoubleBuzz");
 
-    if (
-      !view.me?.canBuzz &&
-      !(armed && view.phase === "clue" && view.buzzArming)
-    ) {
+    if (!view.me?.canBuzz && !(armed && countingIn)) {
       // A press during a *race's* count-in is what the handicap prices. A
       // Daily Double's buy-in counts nobody down to a winner, so pressing
       // through its count-in costs nothing and is not worth a packet.

@@ -1143,3 +1143,54 @@ describe("latency does not decide the race", () => {
     expect(phone.view.buzzRace[0]?.offsetMs).toBeLessThan(30);
   }, 20_000);
 });
+
+/**
+ * Buying into a Daily Double, at the instant the count-in ends.
+ *
+ * The buy-in arms with the same three-count a clue gets, and a phone that taps
+ * the moment its own count reaches zero must get in. The press used to be
+ * thrown away: the phone only armed itself locally on `phase === "clue"`, so a
+ * buy-in still waited for the "buzzers are open" broadcast to arrive, and
+ * anything that landed before it came back was knocked away as early.
+ *
+ * That is what "some players cannot buzz in on Daily Doubles" was. Not who they
+ * were and not what they had - just whoever happened to tap on the beat rather
+ * than a moment after it.
+ */
+describe("buying into a Daily Double", () => {
+  it("takes a press that lands on the instant the count-in ends", async () => {
+    const { host, phone } = await setUpGame();
+    const other = new TestClient();
+    await other.open();
+    other.send({ type: "hello", surface: "buzz", name: "Marko" });
+    await settle();
+
+    // r0c2q4 is the demo board's Daily Double.
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c2q4" } });
+    await settle();
+    expect(host.view.phase).toBe("dailyDoubleBuzz");
+
+    const opensAt = phone.view.buzzOpensAt;
+    expect(opensAt).not.toBeNull();
+    // Still counting in as far as this phone has been told.
+    expect(phone.view.buzzersOpen).toBe(false);
+
+    // Wait out the count-in and press on the beat.
+    await settle(BUZZ_ARM_MS + 300);
+    other.send({ type: "buzz", pressedAt: opensAt! });
+    await settle(300);
+
+    const marko = host.view.players.find((player) => player.name === "Marko");
+    expect(marko).toBeTruthy();
+    expect(host.view.written?.revealOrder).toContain(marko!.id);
+  }, 20_000);
+
+  /* And the player who uncovered it is in without pressing anything. */
+  it("seeds whoever found the square", async () => {
+    const { host, phone } = await setUpGame();
+    host.send({ type: "host", action: { type: "pickClue", clueId: "r0c2q4" } });
+    await settle();
+    expect(host.view.written?.revealOrder).toContain(phone.view.me!.id);
+    expect(phone.view.me?.canBuzz).toBe(false);
+  });
+});

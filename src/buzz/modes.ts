@@ -28,6 +28,8 @@ export type Mode =
   | "queue"
   /** Rang in, lost the race, and is next in line if the winner misses. */
   | "queued"
+  /** Already in a Daily Double's field - there is nothing left to press for. */
+  | "boughtIn"
   | "beaten"
   | "locked";
 
@@ -48,6 +50,17 @@ export const COPY: Record<Mode, { label: string; sub: string }> = {
   // in line is a real move rather than a consolation.
   queue: { label: "Get in line", sub: "in case they miss it" },
   queued: { label: "In line", sub: "it comes to you if they miss" },
+  /*
+   * Whoever uncovered the square is in automatically, and their button is
+   * therefore inert - which needs saying, or it reads as a broken buzzer at the
+   * one moment a player is watching for it to do something.
+   *
+   * It used to borrow `sent`, whose sub-label is "Working out who was first".
+   * A buy-in has no winner and nothing is being worked out, so that copy told
+   * the one player who could not press that a race they were not in was being
+   * decided.
+   */
+  boughtIn: { label: "You're in", sub: "Waiting for the others" },
   beaten: { label: "", sub: "got in first" },
   locked: { label: "Locked out", sub: "Sit this clue out" },
   // The label is the handicap counting down,-written by the ticker. The reason
@@ -131,7 +144,7 @@ export function currentMode(
   }
   // A Daily Double buy-in you already took: in, and waiting on everyone else.
   if (view.phase === "dailyDoubleBuzz") {
-    return me.inWrittenRound ? "sent" : "ready";
+    return me.inWrittenRound ? "boughtIn" : "ready";
   }
   if (view.phase === "clue") return "ready";
   return "standby";

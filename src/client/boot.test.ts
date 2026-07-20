@@ -791,6 +791,57 @@ describe("the host cockpit on a phone", () => {
     expect(app.querySelector(".topbar")).toBeNull();
     expect(app.querySelectorAll(".pane").length).toBe(3);
   });
+
+  /*
+   * Buying into a Daily Double, on the beat.
+   *
+   * The buy-in gets the same three-count a clue does, and a phone that taps the
+   * instant its own count reaches zero has to get in. The press used to be
+   * thrown away: the phone armed itself locally only while `phase === "clue"`,
+   * so a buy-in still waited for the "buzzers are open" push to come back over
+   * the wifi, and anything landing before it arrived was knocked away as early.
+   *
+   * From the room that looked like some players being unable to buy in and
+   * others managing it - decided by nothing more than who tapped on the beat
+   * rather than a moment after it.
+   */
+  it("takes a buy-in press the instant the count-in ends", async () => {
+    await import("../buzz/main.js");
+    const socket = sockets[0]!;
+    socket.emit("open");
+    socket.deliver({
+      type: "welcome",
+      surface: "buzz",
+      playerId: "p1",
+      joinUrl: "http://test.local/buzz",
+      roomCode: "TEST",
+    });
+    // The count-in has just reached zero and the "open" push has not landed.
+    socket.deliver({
+      type: "state",
+      view: viewFor("buzz", "p1", (state) => ({
+        ...state,
+        phase: "dailyDoubleBuzz",
+        activeClueId: "r0c2q4",
+        buzzArming: true,
+        buzzersOpen: false,
+        buzzOpensAt: Date.now() - 5,
+      })),
+    });
+
+    socket.sent = [];
+    const button = document.querySelector(".buzzer") as HTMLElement;
+    button.dispatchEvent(
+      new window.Event("pointerdown", { bubbles: true, cancelable: true }),
+    );
+
+    const buzz = socket.sent
+      .map((raw) => JSON.parse(raw))
+      .find((message) => message.type === "buzz");
+    expect(buzz).toBeDefined();
+    expect(button.classList.contains("buzzer--too-early")).toBe(false);
+  });
+
 });
 
 describe("the host board picker", () => {

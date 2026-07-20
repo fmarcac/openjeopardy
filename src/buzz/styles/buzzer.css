@@ -200,6 +200,17 @@
   background: rgb(0 0 0 / 0.32);
 }
 
+/*
+ * In the field of a Daily Double, with nothing left to press for.
+ *
+ * The same green as a landed press, because that is what it means - you are in.
+ * Distinct from `--won` on purpose: nobody is being asked to say anything yet.
+ */
+.buzzer--boughtIn {
+  color: var(--buzz-sent-fg);
+  background-color: var(--buzz-sent-bg);
+}
+
 /* Sent, waiting on the photo finish. */
 .buzzer--sent {
   color: var(--buzz-sent-fg);

@@ -12,7 +12,13 @@ import { describe, expect, it } from "vitest";
 
 import type { ClientView, MeView } from "../shared/views.js";
 import { BUZZ_WINDOW_MS } from "../shared/protocol.js";
-import { armsAt, currentMode, currentPanel, waitingMessage } from "./modes.js";
+import {
+  armsAt,
+  COPY,
+  currentMode,
+  currentPanel,
+  waitingMessage,
+} from "./modes.js";
 
 function view(
   me: Partial<MeView> | null,
@@ -282,5 +288,41 @@ describe("currentPanel", () => {
   it("falls back to waiting once there is nothing left to do", () => {
     const state = view({ isFinalist: true }, { phase: "podium" });
     expect(currentPanel(state)).toBe("waiting");
+  });
+});
+
+/**
+ * Buying into a Daily Double.
+ *
+ * The square's finder is in automatically - making somebody race for their own
+ * Daily Double is how an evening ends - so their button has nothing left to do.
+ * It has to *say* so: an inert button at the one moment a player is watching
+ * for it to react reads as a broken buzzer, and this is the state that gets
+ * reported as "I could not buzz in".
+ */
+describe("the Daily Double buy-in", () => {
+  it("tells the player who is already in that they are in", () => {
+    const state = view(
+      { inWrittenRound: true, canBuzz: false },
+      { phase: "dailyDoubleBuzz", buzzersOpen: true },
+    );
+    expect(currentMode(state, null)).toBe("boughtIn");
+    expect(COPY.boughtIn.sub).not.toContain("first");
+  });
+
+  it("leaves everybody else able to press", () => {
+    const state = view(
+      { inWrittenRound: false, canBuzz: true },
+      { phase: "dailyDoubleBuzz", buzzersOpen: true },
+    );
+    expect(currentMode(state, null)).toBe("open");
+  });
+
+  it("counts the room in before the window opens", () => {
+    const state = view(
+      { inWrittenRound: false, canBuzz: false },
+      { phase: "dailyDoubleBuzz", buzzArming: true },
+    );
+    expect(currentMode(state, null)).toBe("arming");
   });
 });
