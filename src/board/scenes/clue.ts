@@ -191,8 +191,9 @@ export function renderClue(
     h(
       "div",
       { class: "clue__meta" },
-      h("span", { text: clue.category }),
+      h("span", { class: "clue__category", text: clue.category }),
       h("span", {
+        class: "clue__value",
         text: clue.dailyDouble ? "Daily Double" : money(clue.value),
       }),
     ),

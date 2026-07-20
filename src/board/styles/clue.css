@@ -41,18 +41,54 @@
   }
 }
 
+/*
+ * The category and the value, across the top of a live clue.
+ *
+ * Both were set at around two rem on a television - which is to say the two
+ * facts the room needs before it can even think about the question were the
+ * smallest things on a screen with a quarter of it empty. They are read from a
+ * sofa like everything else here, so they are sized like everything else here.
+ *
+ * Display type, deliberately hand-set against the viewport rather than drawn
+ * from `--board-*`: this is the same call the tile values and the count-in make,
+ * and for the same reason - it is sized for an effect at a distance, not for a
+ * scale.
+ */
 .clue__meta {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: 1rem;
+  gap: clamp(1rem, 3vw, 3rem);
   font-family: var(--font-board);
-  font-weight: 700;
-  font-size: clamp(1rem, 1.8vw, 2rem);
-  letter-spacing: 0.14em;
+  font-weight: 800;
+  font-size: clamp(1.6rem, 3.4vw, 3.6rem);
+  line-height: 1;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--gold);
-  opacity: 0.9;
+}
+
+/*
+ * The category yields, the value does not.
+ *
+ * A long category name has somewhere to go - it wraps, and it is the half of
+ * this row that can afford to. The value is three or four characters that must
+ * never break or shrink, so it keeps its line and the category takes what is
+ * left. Without `min-width: 0` a flex item refuses to shrink below its content
+ * and a long name would push the money off the screen instead.
+ */
+.clue__category {
+  min-width: 0;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+/* The money is the louder of the two: it is what the answer is worth. */
+.clue__value {
+  flex: none;
+  font-size: 1.15em;
+  color: var(--gold-bright);
+  text-shadow: var(--shadow-hard);
 }
 
 .clue__body {
