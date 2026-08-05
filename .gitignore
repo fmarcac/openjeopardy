@@ -10,8 +10,9 @@ dist/
 # Only the genuinely derived parts of the verification scratch are ignored -
 # the batch files are sliced from the bank in seconds, and the ReviewerB logs are
 # raw agent transcripts, not evidence.
-questions/verify/batch-*.json
-questions/verify/*.log
+
+#questions/verify/batch-*.json
+#questions/verify/*.log
 
 # Session transcripts and memories copied alongside the repo for reference.
 # Local context, not project content - and 15MB of it.
@@ -24,5 +25,5 @@ questions/bank.db-shm
 
 # Fact-check working files. The batches are regenerable from the bank and the
 # per-run logs are noise; the verdicts and rejections are kept.
-questions/verify/batch-*.json
-questions/verify/*.log
+#questions/verify/batch-*.json
+#questions/verify/*.log
