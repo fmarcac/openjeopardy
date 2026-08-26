@@ -104,14 +104,15 @@ Two details are deliberately not the show's:
 
 ## The question bank
 
-Rather than writing a game every time, the host screen has **Generate a quiz**,
-which deals a fresh board out of `questions/bank.json`.
+**No question bank ships with this repository.** The clue set that was written
+for it is not published, so what you get is the machinery and one reference game.
 
-The rule the bank enforces is: **a question never comes up twice.** A _category_
-may well come back - a good category deserves a second outing - but when it does,
-it brings five questions your group has not seen. `questions/ledger.json` records
-what has been played, and it is only written once a game actually starts, so the
-host can hit Generate repeatedly to shop for a board without burning the bank.
+`games/demo.json` is that reference game. It is enough to run a full session out
+of the box: `npm run game`, open the board, and play it.
+
+Beyond that, the host screen has **Generate a quiz**, which deals a fresh board
+out of a bank you build yourself. Write category files into `questions/raw/` and
+merge them:
 
 ```
 npx tsx scripts/build-bank.ts              # merge questions/raw/*.json into the bank
@@ -119,25 +120,53 @@ npx tsx scripts/generate-game.ts           # preview a board in the terminal
 npx tsx scripts/generate-game.ts --out kviz.json --record
 ```
 
-The host screen shows how many more games the bank can still deal.
+A raw category file is a list of categories, each with five clues ordered easiest
+to hardest:
+
+```json
+{
+  "version": 1,
+  "categories": [
+    {
+      "id": "world-capitals",
+      "name": "WORLD CAPITALS",
+      "tags": ["geography"],
+      "clues": [
+        { "id": "world-capitals-0001", "clue": "The capital of Japan, on Honshu.", "answer": "What is Tokyo?", "level": 1 }
+      ]
+    }
+  ]
+}
+```
+
+The rule the bank enforces is: **a question never comes up twice.** A _category_
+may well come back, and a good category deserves a second outing, but when it
+does it brings five questions your group has not seen. `questions/ledger.json`
+records what has been played, and it is only written once a game actually starts,
+so the host can hit Generate repeatedly to shop for a board without burning the
+bank. The host screen shows how many more games the bank can still deal.
+
+With no bank present, Generate is unavailable and the host loads a game file
+instead. Nothing errors.
 
 ### Fact-checking
 
 Questions written from memory contain errors, so the bank tracks which of its
-clues have actually been checked. Only `verified` clues get dealt - unless
-nothing has been verified yet, in which case the game falls back to the raw bank
-rather than refusing to start. It never claims a question was checked when it
-wasn't.
+clues have actually been checked. Only `verified` clues get dealt, unless nothing
+has been verified yet, in which case the game falls back to the raw bank rather
+than refusing to start. It never claims a question was checked when it wasn't.
 
 ```
 npx tsx scripts/split-for-verify.ts        # break the bank into batches
-#   ... run the checkers over questions/verify/batch-*.json ...
+#   ... run two independent reviewers over questions/verify/batch-*.json ...
 npx tsx scripts/apply-verdicts.ts          # fold the verdicts back in
 ```
 
-`apply-verdicts` prints the measured error rate and writes every rejected claim
-to `questions/rejected.json`. Anything unchecked, doubted or refuted stays
-undealable: silence counts as failure.
+`scripts/cross-check.ts` compares two reviewers and reports only where they
+disagree, which is where a human has to look. `apply-verdicts` prints the
+measured error rate and writes every rejected claim to `questions/rejected.json`.
+Anything unchecked, doubted or refuted stays undealable: silence counts as
+failure.
 
 ## Writing your own game
 
